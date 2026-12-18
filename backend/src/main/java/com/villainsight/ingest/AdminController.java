@@ -1,0 +1,53 @@
+package com.villainsight.ingest;
+
+import com.villainsight.trade.domain.TradeKind;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "관리")
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+public class AdminController {
+
+    private final DataPipeline pipeline;
+    private final IngestRunRepository runRepository;
+    private final SystemStatus status;
+
+    @Operation(summary = "데이터 준비 상태")
+    @GetMapping("/status")
+    public SystemStatus.Snapshot status() {
+        return status.get();
+    }
+
+    @Operation(summary = "최근 수집 이력 50건")
+    @GetMapping("/runs")
+    public List<IngestRun> runs() {
+        return runRepository.findTop50ByOrderByStartedAtDesc();
+    }
+
+    @Operation(summary = "실거래 수집 실행 (kinds 비우면 전체)")
+    @PostMapping("/ingest/trades")
+    public IngestResult collectTrades(@RequestParam(required = false) List<TradeKind> kinds) {
+        return kinds == null || kinds.isEmpty() ? pipeline.collectAllTrades() : pipeline.collectTrades(kinds);
+    }
+
+    @Operation(summary = "동 점수 재계산")
+    @PostMapping("/scores/recompute")
+    public IngestResult recompute() {
+        return pipeline.recomputeScores();
+    }
+
+    @Operation(summary = "행정동 경계 다시 적재")
+    @PostMapping("/ingest/boundaries")
+    public IngestResult boundaries() {
+        return pipeline.importBoundaries();
+    }
+}

@@ -1,0 +1,87 @@
+package com.villainsight.ingest;
+
+import com.villainsight.common.config.AppProperties;
+import com.villainsight.region.application.BoundaryImporter;
+import com.villainsight.region.application.RegionResolver;
+import com.villainsight.region.domain.RegionRepository;
+import com.villainsight.sample.SampleDataSeeder;
+import com.villainsight.sample.SampleWorld;
+import com.villainsight.score.application.ScoreService;
+import com.villainsight.trade.application.TradeIngestService;
+import com.villainsight.trade.domain.TradeKind;
+import java.time.OffsetDateTime;
+import java.util.Arrays;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+
+/**
+ * 데이터 파이프라인: 경계 → (샘플) 기준 데이터 → 실거래 → 점수. 각 단계는 ingest_run 에 기록된다.
+ * 실거래 뒤에는 TradesCollectedEvent 로 매물 피드·알림이, 점수 뒤에는 ScoresRecomputedEvent 로 알림이 이어진다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class DataPipeline {
+
+    private final AppProperties properties;
+    private final IngestRunner runner;
+    private final BoundaryImporter boundaryImporter;
+    private final RegionRepository regionRepository;
+    private final RegionResolver regionResolver;
+    private final SampleWorld sampleWorld;
+    private final SampleDataSeeder sampleDataSeeder;
+    private final TradeIngestService tradeIngestService;
+    private final ScoreService scoreService;
+    private final ApplicationEventPublisher events;
+
+    public IngestResult importBoundaries() {
+        IngestResult result = runner.run("boundary", properties.boundary().geojsonPath(),
+                () -> IngestResult.of(0, boundaryImporter.importAll()));
+        regionResolver.evict();
+        sampleWorld.reset();
+        return result;
+    }
+
+    public IngestResult seedSample() {
+        return runner.run("sample-seed", "seed=" + properties.sample().seed(), () -> {
+            sampleDataSeeder.seed();
+            return IngestResult.of(0, 0);
+        });
+    }
+
+    public IngestResult collectTrades(List<TradeKind> kinds) {
+        OffsetDateTime since = OffsetDateTime.now();
+        IngestResult result = runner.run("trade", kinds.toString(), () -> tradeIngestService.collect(kinds));
+        events.publishEvent(new TradesCollectedEvent(since));
+        return result;
+    }
+
+    public IngestResult collectAllTrades() {
+        return collectTrades(Arrays.asList(TradeKind.values()));
+    }
+
+    public IngestResult recomputeScores() {
+        IngestResult result = runner.run("score", "all-regions", scoreService::recompute);
+        events.publishEvent(new ScoresRecomputedEvent());
+        return result;
+    }
+
+    /** 처음 기동 때 비어 있는 단계만 채운다. */
+    public void bootstrap() {
+        if (regionRepository.count() == 0) {
+            if (!boundaryImporter.boundaryFileExists()) {
+                log.warn("행정동 경계 파일이 없어 지도 데이터를 만들 수 없습니다. scripts/download-boundaries.sh 를 실행하세요.");
+                return;
+            }
+            importBoundaries();
+        }
+        if (properties.isSampleMode() && !sampleDataSeeder.isSeeded()) {
+            seedSample();
+        }
+        collectAllTrades();
+        recomputeScores();
+    }
+}

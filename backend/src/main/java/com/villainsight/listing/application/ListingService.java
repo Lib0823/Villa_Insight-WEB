@@ -1,0 +1,178 @@
+package com.villainsight.listing.application;
+
+import com.villainsight.common.json.Json;
+import com.villainsight.common.web.NotFoundException;
+import com.villainsight.listing.api.dto.ListingDtos.ExternalLink;
+import com.villainsight.listing.api.dto.ListingDtos.ListingCreate;
+import com.villainsight.listing.api.dto.ListingDtos.ListingItem;
+import com.villainsight.listing.domain.Listing;
+import com.villainsight.listing.domain.ListingRepository;
+import com.villainsight.listing.domain.ListingSource;
+import com.villainsight.listing.source.ListingDraft;
+import com.villainsight.region.application.AddressParser;
+import com.villainsight.region.application.RegionResolver;
+import com.villainsight.region.domain.Region;
+import com.villainsight.region.domain.RegionRepository;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class ListingService {
+
+    private final ListingRepository repository;
+    private final AddressParser addressParser;
+    private final RegionResolver regionResolver;
+    private final RegionRepository regionRepository;
+    private final JdbcTemplate jdbc;
+    private final Json json;
+
+    @Transactional(readOnly = true)
+    public List<ListingItem> search(String admCd, String sggCd, Collection<ListingSource> sources, Long maxPrice,
+                                    int limit) {
+        Collection<ListingSource> s = sources == null || sources.isEmpty() ? Arrays.asList(ListingSource.values())
+                : sources;
+        Set<String> watched = watchedIds();
+        return repository.search(admCd, sggCd, s, maxPrice, PageRequest.of(0, limit)).stream()
+                .map(l -> toItem(l, watched)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Listing get(Long id) {
+        return repository.findById(id).orElseThrow(() -> new NotFoundException("매물을 찾을 수 없습니다: " + id));
+    }
+
+    @Transactional(readOnly = true)
+    public ListingItem item(Long id) {
+        return toItem(get(id), watchedIds());
+    }
+
+    @Transactional
+    public ListingItem create(ListingCreate c) {
+        var parsed = addressParser.parse(c.address())
+                .orElseThrow(() -> new IllegalArgumentException("주소에서 시·군·구를 찾지 못했습니다: " + c.address()));
+        String admCd = parsed.umdNm() == null ? null : regionResolver.resolve(parsed.sggCd(), parsed.umdNm()).orElse(null);
+        Region region = admCd == null ? null : regionRepository.findById(admCd).orElse(null);
+        Map<String, Object> building = buildingAt(parsed.sggCd(), parsed.umdNm(), parsed.jibun());
+        ListingSource source = c.clip() ? ListingSource.CLIP : ListingSource.MANUAL;
+        String title = (c.clip() ? "[클립] " : "") + parsed.sggNm() + " " + nvl(parsed.umdNm(), "") + " "
+                + nvl(c.buildingName(), nvl((String) building.get("name"), ""));
+        Listing listing = Listing.builder()
+                .source(source)
+                .externalId(UUID.randomUUID().toString())
+                .title(title.replaceAll("\\s+", " ").trim())
+                .sggCd(parsed.sggCd()).umdNm(parsed.umdNm()).admCd(admCd).jibun(parsed.jibun())
+                .address(c.address())
+                .buildingName(nvl(c.buildingName(), (String) building.get("name")))
+                .exclusiveArea(c.exclusiveArea()).floor(c.floor())
+                .buildYear(c.buildYear() != null ? c.buildYear() : (Integer) building.get("build_year"))
+                .askingPrice(c.askingPrice()).url(c.url()).memo(c.memo())
+                .lat(building.get("lat") != null ? (Double) building.get("lat") : region == null ? null : region.getCenterLat())
+                .lng(building.get("lng") != null ? (Double) building.get("lng") : region == null ? null : region.getCenterLng())
+                .build();
+        return toItem(repository.save(listing), watchedIds());
+    }
+
+    /** 자동 소스 초안을 반영한다. 새로 들어온 매물 수를 돌려준다. */
+    @Transactional
+    public int upsertDrafts(ListingSource source, List<ListingDraft> drafts) {
+        int created = 0;
+        for (ListingDraft d : drafts) {
+            var existing = repository.findBySourceAndExternalId(source, d.externalId());
+            if (existing.isPresent()) {
+                if (d.askingPrice() != null && !d.askingPrice().equals(existing.get().getAskingPrice())) {
+                    existing.get().updateAskingPrice(d.askingPrice());
+                }
+                continue;
+            }
+            String sgg = d.sggCd();
+            String umd = d.umdNm();
+            String jibun = d.jibun();
+            if (sgg == null && d.address() != null) {
+                var parsed = addressParser.parse(d.address());
+                if (parsed.isPresent()) {
+                    sgg = parsed.get().sggCd();
+                    umd = parsed.get().umdNm();
+                    jibun = parsed.get().jibun();
+                }
+            }
+            String admCd = sgg == null || umd == null ? null : regionResolver.resolve(sgg, umd).orElse(null);
+            Region region = admCd == null ? null : regionRepository.findById(admCd).orElse(null);
+            repository.save(Listing.builder()
+                    .source(source).externalId(d.externalId()).title(d.title())
+                    .sggCd(sgg).umdNm(umd).admCd(admCd).jibun(jibun).address(d.address())
+                    .buildingName(d.buildingName()).exclusiveArea(d.exclusiveArea()).floor(d.floor())
+                    .buildYear(d.buildYear()).askingPrice(d.askingPrice()).url(d.url())
+                    .lat(d.lat() != null ? d.lat() : region == null ? null : region.getCenterLat())
+                    .lng(d.lng() != null ? d.lng() : region == null ? null : region.getCenterLng())
+                    .closesAt(d.closesAt())
+                    .build());
+            created++;
+        }
+        return created;
+    }
+
+    @Transactional
+    public void updateManualChecks(Long id, Map<String, String> checks) {
+        get(id).updateManualChecks(json.write(checks));
+    }
+
+    @Transactional
+    public void updateMemo(Long id, String memo) {
+        get(id).updateMemo(memo);
+    }
+
+    @Transactional
+    public void hide(Long id) {
+        get(id).changeStatus(Listing.Status.HIDDEN);
+    }
+
+    /** 수집하지 않는 소스는 해당 동 페이지로 가는 외부 링크만 준다. */
+    public List<ExternalLink> externalLinks(String query) {
+        String q = URLEncoder.encode(query == null ? "" : query, StandardCharsets.UTF_8);
+        return List.of(
+                new ExternalLink("네이버부동산", "https://new.land.naver.com/search?ms=&sk=" + q),
+                new ExternalLink("KB부동산", "https://kbland.kr/search?keyword=" + q),
+                new ExternalLink("법원경매정보", "https://www.courtauction.go.kr"),
+                new ExternalLink("온비드", "https://www.onbid.co.kr"),
+                new ExternalLink("국토부 실거래가", "https://rt.molit.go.kr"));
+    }
+
+    Map<String, Object> buildingAt(String sggCd, String umdNm, String jibun) {
+        if (sggCd == null || umdNm == null || jibun == null) {
+            return Map.of();
+        }
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT name, extract(year FROM approval_date)::int AS build_year, lat, lng
+                FROM building WHERE sgg_cd = ? AND umd_nm = ? AND jibun = ?
+                """, sggCd, umdNm, jibun);
+        return rows.isEmpty() ? Map.of() : rows.getFirst();
+    }
+
+    private Set<String> watchedIds() {
+        return Set.copyOf(jdbc.queryForList("SELECT target_id FROM watch_item WHERE target_type = 'LISTING'",
+                String.class));
+    }
+
+    private ListingItem toItem(Listing l, Set<String> watched) {
+        return new ListingItem(l.getId(), l.getSource().name(), l.getSource().label(), l.getTitle(), l.getAdmCd(),
+                l.getAddress(), l.getBuildingName(), l.getExclusiveArea(), l.getFloor(), l.getBuildYear(),
+                l.getAskingPrice(), l.getUrl(), l.getLat(), l.getLng(), l.getClosesAt(), l.getCreatedAt(),
+                l.getStatus().name(), watched.contains(String.valueOf(l.getId())));
+    }
+
+    private static String nvl(String a, String b) {
+        return a == null || a.isBlank() ? b : a;
+    }
+}
