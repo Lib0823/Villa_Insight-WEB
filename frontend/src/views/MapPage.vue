@@ -7,25 +7,33 @@ import type {
   ListingItem,
   MapLayer,
   MapValues,
+  OverlayProperties,
   Recommendation,
   RegionDetail,
   RegionSummary,
   RegionTrend,
 } from '@/api/types';
-import ChoroplethMap from '@/components/ChoroplethMap.vue';
+import RegionMap from '@/components/RegionMap.vue';
 import ListingForm from '@/components/ListingForm.vue';
 import ListingTable from '@/components/ListingTable.vue';
 import RecommendationList from '@/components/RecommendationList.vue';
 import RegionPanel from '@/components/RegionPanel.vue';
 import StatsStrip from '@/components/StatsStrip.vue';
+import { LISTING_COLOR, OVERLAY_ORDER, SUPPLY_CATEGORY, overlayColor } from '@/utils/mapPalette';
 
 const SIDO = '11';
+/** 행정동 점수 색칠을 끈 기본 상태. 행정동은 경계선만 보인다. */
+const NO_FILL = 'NONE';
 const route = useRoute();
 const router = useRouter();
 
 const geojson = ref<GeoJSON.FeatureCollection | null>(null);
+const overlays = ref<GeoJSON.FeatureCollection | null>(null);
+// 점으로 많이 찍히는 신규 공급은 기본으로 숨기고, 면 단위 정비구역만 먼저 보여 준다.
+const hiddenCategories = ref<Set<string>>(new Set([SUPPLY_CATEGORY]));
+const showListings = ref(true);
 const layers = ref<MapLayer[]>([]);
-const layer = ref('TOTAL');
+const layer = ref(NO_FILL);
 const values = ref<MapValues | null>(null);
 const summary = ref<AreaSummary | null>(null);
 const recommendations = ref<Recommendation[]>([]);
@@ -43,10 +51,31 @@ const loadError = ref('');
 
 const layerDescription = computed(() => layers.value.find((l) => l.code === layer.value)?.description ?? '');
 
+/** 범례 항목: 구역 종류별 개수. 정해진 순서 뒤에 처음 보는 종류를 붙인다. */
+const overlayLegend = computed(() => {
+  const counts = new Map<string, number>();
+  overlays.value?.features.forEach((f) => {
+    const category = (f.properties as OverlayProperties).category;
+    counts.set(category, (counts.get(category) ?? 0) + 1);
+  });
+  const ordered = [...OVERLAY_ORDER, ...[...counts.keys()].filter((c) => !OVERLAY_ORDER.includes(c))];
+  return ordered
+    .filter((c) => counts.has(c))
+    .map((category) => ({ category, color: overlayColor(category), count: counts.get(category)! }));
+});
+
+function toggleCategory(category: string) {
+  const next = new Set(hiddenCategories.value);
+  if (next.has(category)) next.delete(category);
+  else next.add(category);
+  hiddenCategories.value = next;
+}
+
 async function loadBase() {
   try {
-    [geojson.value, layers.value, summary.value, recommendations.value] = await Promise.all([
+    [geojson.value, overlays.value, layers.value, summary.value, recommendations.value] = await Promise.all([
       mapApi.boundaries(SIDO),
+      mapApi.overlays(SIDO),
       mapApi.layers(),
       regionApi.summary('sido', SIDO),
       regionApi.recommendations(SIDO),
@@ -61,7 +90,7 @@ async function loadBase() {
 }
 
 async function loadValues() {
-  values.value = await mapApi.values(SIDO, layer.value);
+  values.value = layer.value === NO_FILL ? null : await mapApi.values(SIDO, layer.value);
 }
 
 async function select(admCd: string) {
@@ -145,7 +174,8 @@ onMounted(async () => {
         </ul>
       </div>
       <select v-model="layer" :title="layerDescription">
-        <option v-for="l in layers" :key="l.code" :value="l.code">색칠: {{ l.label }}</option>
+        <option :value="NO_FILL">동 점수 색칠: 끔</option>
+        <option v-for="l in layers" :key="l.code" :value="l.code">동 점수 색칠: {{ l.label }}</option>
       </select>
       <button v-if="selected || sggFilter" @click="resetArea">서울 전체</button>
       <StatsStrip :summary="summary" />
@@ -153,8 +183,11 @@ onMounted(async () => {
     <div v-if="loadError" class="card" style="color: var(--danger)">{{ loadError }}</div>
     <div class="body">
       <div class="map-wrap card">
-        <ChoroplethMap
+        <RegionMap
           :geojson="geojson"
+          :overlays="overlays"
+          :hidden-categories="hiddenCategories"
+          :show-listings="showListings"
           :values="values"
           :selected="selected"
           :listings="listings"
@@ -162,9 +195,26 @@ onMounted(async () => {
           @open-listing="openListing"
         />
         <div class="legend small">
-          <span>{{ values?.label }}</span>
-          <span class="scale"></span>
-          <span class="muted">낮음 → 높음 (좋음)</span>
+          <div class="legend-title">주요 구역</div>
+          <label v-for="item in overlayLegend" :key="item.category" class="legend-item">
+            <input
+              type="checkbox"
+              :checked="!hiddenCategories.has(item.category)"
+              @change="toggleCategory(item.category)"
+            />
+            <span class="swatch" :style="{ background: item.color }"></span>
+            {{ item.category }} <span class="muted">{{ item.count }}</span>
+          </label>
+          <label class="legend-item">
+            <input v-model="showListings" type="checkbox" />
+            <span class="swatch dot" :style="{ background: LISTING_COLOR }"></span>
+            매물 <span class="muted">{{ listings.length }}</span>
+          </label>
+          <div v-if="values" class="legend-scale">
+            <span>{{ values.label }}</span>
+            <span class="scale"></span>
+            <span class="muted">낮음 → 높음</span>
+          </div>
         </div>
       </div>
       <aside class="panel">
@@ -276,12 +326,48 @@ onMounted(async () => {
   bottom: 12px;
   left: 12px;
   z-index: 900;
-  background: rgba(255, 255, 255, 0.92);
-  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.95);
+  padding: 8px 12px;
   border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.legend-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.swatch {
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  opacity: 0.85;
+}
+
+.swatch.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin: 0 2.5px;
+}
+
+.legend-scale {
   display: flex;
   gap: 8px;
   align-items: center;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
 }
 
 .scale {

@@ -21,6 +21,7 @@ import type {
 
 export const mapApi = {
   boundaries: (sido = '11') => api.get<GeoJSON.FeatureCollection>('/map/boundaries', { sido }),
+  overlays: (sido = '11') => api.get<GeoJSON.FeatureCollection>('/map/overlays', { sido }),
   layers: () => api.get<MapLayer[]>('/map/layers'),
   values: (sido: string, layer: string) => api.get<MapValues>('/map/values', { sido, layer }),
 };

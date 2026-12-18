@@ -16,6 +16,17 @@ export interface MapLayer {
   description: string;
 }
 
+/** 지도 주요 구역 레이어 한 건의 속성. kind=ZONE 은 정비구역(면), SUPPLY 는 입주 예정 신규 공급(점). */
+export interface OverlayProperties {
+  kind: 'ZONE' | 'SUPPLY';
+  category: string;
+  name: string;
+  stage?: string;
+  rightsBaseDate?: string | null;
+  households?: number;
+  moveInYm?: string;
+}
+
 export interface MapValues {
   layer: string;
   label: string;

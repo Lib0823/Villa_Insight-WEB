@@ -150,11 +150,14 @@ public class RegionQueryService {
                   sum(p.single_households)::float / nullif(sum(p.households), 0) AS single_ratio,
                   percentile_cont(0.5) WITHIN GROUP (ORDER BY st.median_price) AS median_price,
                   percentile_cont(0.5) WITHIN GROUP (ORDER BY st.median_price_ratio) AS median_ratio,
-                  coalesce(sum(st.listing_count), 0) AS listings, coalesce(sum(st.zone_count), 0) AS zones
+                  coalesce(sum(st.listing_count), 0) AS listings,
+                  -- 여러 동에 걸친 정비구역을 한 번만 세도록 구역 단위로 센다
+                  (SELECT count(*) FROM redevelopment_zone z WHERE EXISTS (
+                    SELECT 1 FROM region r WHERE %1$s AND ST_Intersects(r.geom, z.geom))) AS zones
                 FROM region r
                 LEFT JOIN region_population p ON p.adm_cd = r.adm_cd AND p.base_ym = ?
                 LEFT JOIN region_stat st ON st.adm_cd = r.adm_cd
-                WHERE %s
+                WHERE %1$s
                 """.formatted(where), (rs, i) -> {
                     String name = switch (scope) {
                         case "sido" -> rs.getString("sido_nm");
@@ -165,7 +168,7 @@ public class RegionQueryService {
                     return new AreaSummary(scope, name, rs.getInt("n"), (Long) rs.getObject("population"),
                             (Double) rs.getObject("single_ratio"), median == null ? null : Math.round(median),
                             (Double) rs.getObject("median_ratio"), rs.getInt("listings"), rs.getInt("zones"));
-                }, latest, code);
+                }, code, latest, code);
     }
 
     public RegionTrend trend(String admCd, int months) {

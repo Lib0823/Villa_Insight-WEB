@@ -2,6 +2,7 @@ package com.villainsight.score.api;
 
 import com.villainsight.region.api.dto.RegionDtos.MapLayer;
 import com.villainsight.region.api.dto.RegionDtos.MapValues;
+import com.villainsight.region.application.MapOverlayService;
 import com.villainsight.score.application.RegionQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,11 +21,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class MapController {
 
     private final RegionQueryService service;
+    private final MapOverlayService overlayService;
 
     @Operation(summary = "시·도의 행정동 경계 (GeoJSON)")
     @GetMapping(value = "/boundaries", produces = MediaType.APPLICATION_JSON_VALUE)
     public String boundaries(@RequestParam(defaultValue = "11") String sido) {
         return service.boundariesGeoJson(sido);
+    }
+
+    @Operation(summary = "주요 구역 레이어: 정비구역(종류별)과 입주 예정 신규 공급 (GeoJSON)")
+    @GetMapping(value = "/overlays", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String overlays(@RequestParam(defaultValue = "11") String sido) {
+        return overlayService.overlaysGeoJson(sido);
     }
 
     @Operation(summary = "지도 색칠 기준 목록 (5개)")
