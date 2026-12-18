@@ -1,35 +1,129 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { AreaSummary } from '@/api/types';
 import { formatManwon, formatNumber, formatPercent, formatRatio } from '@/utils/format';
 
-defineProps<{ summary: AreaSummary | null }>();
+const props = defineProps<{ summary: AreaSummary | null }>();
+
+/** 공시가 배수는 낮을수록 싸게 사는 것. 1.4배 이하 좋음, 1.8배 초과 주의. */
+const ratioTone = computed(() => {
+  const r = props.summary?.medianPriceRatio;
+  if (r === null || r === undefined) return '';
+  return r <= 1.4 ? 'good' : r > 1.8 ? 'warn' : '';
+});
 </script>
 
 <template>
-  <div class="strip" v-if="summary">
-    <div class="name">{{ summary.name }}</div>
-    <div><span class="muted">인구</span> {{ formatNumber(summary.population) }}</div>
-    <div>
-      <span class="muted">1인 가구</span>
-      {{ summary.singleRatio === null ? '-' : formatPercent(summary.singleRatio * 100, 0) }}
+  <div v-if="summary" class="kpis">
+    <div class="area">
+      <div class="label">지역</div>
+      <div class="name">{{ summary.name }}</div>
     </div>
-    <div><span class="muted">중위 매매가</span> {{ formatManwon(summary.medianPrice) }}</div>
-    <div><span class="muted">공시가 배수</span> {{ formatRatio(summary.medianPriceRatio) }}</div>
-    <div><span class="muted">매물</span> {{ summary.listingCount }}</div>
-    <div><span class="muted">정비구역</span> {{ summary.zoneCount }}</div>
+    <div class="kpi">
+      <div class="label">인구</div>
+      <div class="value">{{ formatNumber(summary.population) }}<small>명</small></div>
+    </div>
+    <div class="kpi">
+      <div class="label">1인 가구</div>
+      <div class="value">
+        {{ summary.singleRatio === null ? '-' : formatPercent(summary.singleRatio * 100, 0) }}
+      </div>
+      <div class="meter"><span :style="{ width: `${(summary.singleRatio ?? 0) * 100}%` }"></span></div>
+    </div>
+    <div class="kpi">
+      <div class="label">빌라 중위 매매가</div>
+      <div class="value">{{ formatManwon(summary.medianPrice) }}</div>
+    </div>
+    <div class="kpi" :class="ratioTone">
+      <div class="label">공시가 배수</div>
+      <div class="value">{{ formatRatio(summary.medianPriceRatio) }}</div>
+    </div>
+    <div class="kpi">
+      <div class="label">매물</div>
+      <div class="value">{{ formatNumber(summary.listingCount) }}<small>건</small></div>
+    </div>
+    <div class="kpi zone">
+      <div class="label">정비구역</div>
+      <div class="value">{{ summary.zoneCount }}<small>곳</small></div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.strip {
+.kpis {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
-  font-size: 13px;
-  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.area,
+.kpi {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #f6f7fa;
+  min-width: 96px;
+}
+
+.area {
+  background: var(--accent-soft);
 }
 
 .name {
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.value {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.value small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 2px;
+}
+
+.kpi.good {
+  background: var(--good-soft);
+}
+
+.kpi.good .value {
+  color: var(--good);
+}
+
+.kpi.warn {
+  background: var(--warn-soft);
+}
+
+.kpi.warn .value {
+  color: var(--warn);
+}
+
+.kpi.zone .value {
+  color: #e4573f;
+}
+
+.meter {
+  height: 4px;
+  border-radius: 999px;
+  background: #e3e6eb;
+  margin-top: 3px;
+  overflow: hidden;
+}
+
+.meter span {
+  display: block;
+  height: 100%;
+  background: #12a594;
 }
 </style>

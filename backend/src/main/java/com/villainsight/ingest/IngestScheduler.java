@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** 정기 수집: 매일 실거래 → 점수. 매시간 공매·공고 매물(ListingSyncScheduler). */
+/** 정기 수집: 매일 실거래 → 점수, 매주 규제·지정 구역. 매시간 공매·공고 매물(ListingSyncScheduler). */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -24,6 +24,18 @@ public class IngestScheduler {
             pipeline.recomputeScores();
         } catch (RuntimeException e) {
             log.error("일일 수집 실패", e);
+        }
+    }
+
+    @Scheduled(cron = "${app.vworld.zone-cron}")
+    public void weeklyZones() {
+        if (status.get().phase() != SystemStatus.Phase.READY) {
+            return;
+        }
+        try {
+            pipeline.collectZones();
+        } catch (RuntimeException e) {
+            log.error("규제·지정 구역 수집 실패", e);
         }
     }
 }

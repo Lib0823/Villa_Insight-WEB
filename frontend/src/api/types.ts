@@ -16,15 +16,55 @@ export interface MapLayer {
   description: string;
 }
 
-/** 지도 주요 구역 레이어 한 건의 속성. kind=ZONE 은 정비구역(면), SUPPLY 는 입주 예정 신규 공급(점). */
-export interface OverlayProperties {
-  kind: 'ZONE' | 'SUPPLY';
-  category: string;
+/** 구역 레이어 목록(/api/zones/catalog). 색과 투자 의미는 백엔드 ZoneLayer 가 정한다. */
+export type ZoneStyle = 'FILL' | 'OUTLINE' | 'POINT';
+
+export interface ZoneLayerView {
+  code: string;
+  label: string;
+  color: string;
+  style: ZoneStyle;
+  meaning: string;
+  count: number;
+}
+
+export interface ZoneGroupView {
+  code: string;
+  label: string;
+  meaning: string;
+  defaultVisible: boolean;
+  layers: ZoneLayerView[];
+}
+
+export interface ZoneCatalog {
+  sample: boolean;
+  source: string;
+  groups: ZoneGroupView[];
+}
+
+/** 구역 GeoJSON feature 의 속성. */
+export interface ZoneFeatureProps {
+  layer: string;
   name: string;
   stage?: string;
   rightsBaseDate?: string | null;
+  landPermit?: boolean;
+  landPermitUntil?: string | null;
   households?: number;
   moveInYm?: string;
+}
+
+/** 한 행정동과 겹치는 구역. */
+export interface ZoneHit {
+  layer: string;
+  label: string;
+  group: string;
+  color: string;
+  name: string;
+  meaning: string;
+  stage: string | null;
+  rightsBaseDate: string | null;
+  sharePercent: number;
 }
 
 export interface MapValues {

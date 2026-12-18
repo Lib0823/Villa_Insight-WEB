@@ -13,6 +13,7 @@ public record AppProperties(
         Elasticsearch elasticsearch,
         PublicData publicData,
         Kakao kakao,
+        Vworld vworld,
         Collect collect,
         Boundary boundary,
         Sample sample,
@@ -38,6 +39,14 @@ public record AppProperties(
     }
 
     public record Kakao(String restApiKey) {
+    }
+
+    /** 브이월드 2D 데이터 API (용도지역·지구 등 구역 경계). domain 은 키 발급 때 등록한 URL. */
+    public record Vworld(String apiKey, String domain, String baseUrl, int pageSize, String zoneCron) {
+
+        public boolean hasKey() {
+            return apiKey != null && !apiKey.isBlank();
+        }
     }
 
     public record Collect(String lawdCodes, int monthsBack, String dailyCron, String hourlyCron, String scoreCron) {

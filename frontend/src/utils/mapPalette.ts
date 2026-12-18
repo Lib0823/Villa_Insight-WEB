@@ -1,22 +1,22 @@
-/** 지도 주요 구역 레이어의 종류별 색. 행정동은 색칠하지 않고 이 구역들만 색으로 구분한다. */
-export const OVERLAY_COLORS: Record<string, string> = {
-  재개발: '#e4573f',
-  재건축: '#f29e1f',
-  모아타운: '#2e9e6b',
-  신속통합기획: '#8b5cf6',
-  '신규 입주 예정': '#2f7de1',
-};
-
-/** 백엔드 MapOverlayService.SUPPLY_CATEGORY 와 같은 값. */
-export const SUPPLY_CATEGORY = '신규 입주 예정';
-
-export const OVERLAY_FALLBACK_COLOR = '#7a8594';
-
-/** 범례에 보여 줄 순서. 목록에 없는 종류는 뒤에 붙는다. */
-export const OVERLAY_ORDER = Object.keys(OVERLAY_COLORS);
+/** 지도 색. 구역 색은 백엔드 레이어 목록(ZoneLayer)이 정하고, 여기에는 화면 고유 색만 둔다. */
 
 export const LISTING_COLOR = '#1d2330';
 
-export function overlayColor(category: string): string {
-  return OVERLAY_COLORS[category] ?? OVERLAY_FALLBACK_COLOR;
+/** 동 점수 4그룹 색. 패널의 막대와 지도 범례가 같이 쓴다. */
+export const GROUP_COLORS: Record<string, string> = {
+  PRICE: '#2f5bea',
+  RENTAL: '#12a594',
+  LOCATION: '#f29e1f',
+  SUPPLY: '#8b5cf6',
+};
+
+/** 0~1 → 연한 회청색에서 진한 파랑까지 한 가지 색조. 구역 색과 겹치지 않게 점수 바탕은 단색으로 칠한다. */
+export function scoreTint(ratio: number): string {
+  const r = Math.max(0, Math.min(1, ratio));
+  const from = [238, 242, 250];
+  const to = [30, 64, 175];
+  const c = from.map((f, i) => Math.round(f + (to[i] - f) * Math.pow(r, 0.9)));
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 }
+
+export const SCORE_GRADIENT = `linear-gradient(90deg, ${scoreTint(0)}, ${scoreTint(0.5)}, ${scoreTint(1)})`;

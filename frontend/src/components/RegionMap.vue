@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import L from 'leaflet';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
-import type { ListingItem, MapValues, OverlayProperties } from '@/api/types';
-import { LISTING_COLOR, overlayColor } from '@/utils/mapPalette';
-import { formatManwon, formatNumber, scoreColor } from '@/utils/format';
+import type { ListingItem, MapValues, ZoneFeatureProps, ZoneLayerView } from '@/api/types';
+import { formatManwon, formatNumber } from '@/utils/format';
+import { LISTING_COLOR, scoreTint } from '@/utils/mapPalette';
 
 /**
- * 행정동은 옅은 경계선만 그리고(선택 시 강조), 주요 구역(정비구역·신규 공급)만 종류별 색으로 얹는다.
- * values 를 넘기면 행정동을 점수로 옅게 색칠한다(선택 기능).
+ * 지도 한 장에 네 겹을 얹는다(아래에서 위로).
+ * 1) 행정동: 점수를 한 가지 색조(파랑)로 옅게 칠하고 경계는 가늘게. values 가 없으면 경계만.
+ * 2) 구역: 레이어 목록의 색·모양(FILL/OUTLINE/POINT)대로.
+ * 3) 추천 순위 배지: 상위 동 중심에 순위 숫자.
+ * 4) 매물 점.
  */
 const props = defineProps<{
   geojson: GeoJSON.FeatureCollection | null;
-  overlays: GeoJSON.FeatureCollection | null;
-  hiddenCategories: Set<string>;
   values: MapValues | null;
   selected: string | null;
+  zones: GeoJSON.FeatureCollection | null;
+  zoneLayers: Record<string, ZoneLayerView>;
+  ranks: { admCd: string; rank: number; label: string }[];
   listings: ListingItem[];
   showListings: boolean;
 }>();
@@ -23,11 +27,14 @@ const emit = defineEmits<{ select: [admCd: string]; openListing: [id: number] }>
 const el = ref<HTMLDivElement>();
 let map: L.Map | undefined;
 let regionLayer: L.GeoJSON | undefined;
-let overlayLayer: L.GeoJSON | undefined;
+let zoneLayer: L.GeoJSON | undefined;
+let rankLayer: L.LayerGroup | undefined;
 let markers: L.LayerGroup | undefined;
 let hovered: string | null = null;
+const centers = new Map<string, L.LatLng>();
 
 const admOf = (f: GeoJSON.Feature | undefined) => (f?.properties as { admCd: string }).admCd;
+const featureOf = (l: L.Layer) => (l as L.GeoJSON & { feature: GeoJSON.Feature }).feature;
 
 function scoreRange(): [number, number] {
   const scores = Object.values(props.values?.values ?? {}).map((v) => v.score);
@@ -37,48 +44,71 @@ function scoreRange(): [number, number] {
 function regionStyle(admCd: string): L.PathOptions {
   const selected = admCd === props.selected;
   const hover = admCd === hovered;
-  const v = props.values?.values[admCd];
-  const style: L.PathOptions = {
-    color: selected ? '#2f5bea' : hover ? '#1d2330' : '#5b6472',
-    weight: selected ? 2.5 : hover ? 1.6 : 0.7,
-    opacity: selected || hover ? 0.9 : 0.4,
-    fillColor: '#2f5bea',
-    fillOpacity: selected ? 0.08 : 0,
+  const emphasis: L.PathOptions = {
+    weight: selected ? 3 : hover ? 2 : 0.8,
+    color: selected ? '#0b1f5c' : hover ? '#1d2330' : undefined,
   };
-  if (props.values && v) {
-    const [min, max] = scoreRange();
-    style.fillColor = scoreColor((v.score - min) / Math.max(1e-9, max - min));
-    style.fillOpacity = selected ? 0.6 : 0.45;
+  if (!props.values) {
+    // 점수 바탕을 끈 상태: 옅은 경계선만.
+    return {
+      color: emphasis.color ?? '#5b6472',
+      weight: emphasis.weight,
+      opacity: selected || hover ? 1 : 0.4,
+      fillColor: '#2f5bea',
+      fillOpacity: selected ? 0.12 : 0,
+    };
   }
-  return style;
+  const v = props.values.values[admCd];
+  const [min, max] = scoreRange();
+  return {
+    color: emphasis.color ?? '#ffffff',
+    weight: emphasis.weight,
+    opacity: 1,
+    fillColor: v ? scoreTint((v.score - min) / Math.max(1e-9, max - min)) : '#e9ecf1',
+    fillOpacity: v ? 0.62 : 0.3,
+  };
 }
 
 function regionTooltip(feature: GeoJSON.Feature): string {
   const p = feature.properties as { admCd: string; sggNm: string; admNm: string };
   const v = props.values?.values[p.admCd];
-  if (!props.values) return `<b>${p.sggNm} ${p.admNm}</b>`;
-  const value = !v
-    ? '데이터 없음'
-    : props.values.layer === 'TOTAL'
-      ? `${formatNumber(v.score)}점`
-      : `${formatNumber(v.raw, 2)}${props.values.unit} · ${formatNumber(v.score)}점`;
-  return `<b>${p.sggNm} ${p.admNm}</b><br/>${props.values.label}: ${value}`;
+  const rank = props.ranks.find((r) => r.admCd === p.admCd);
+  const lines = [`<b>${p.sggNm} ${p.admNm}</b>`];
+  if (rank) lines.push(`<span class="tip-rank">추천 ${rank.rank}위</span>`);
+  if (props.values) {
+    const value = !v
+      ? '데이터 없음'
+      : props.values.layer === 'TOTAL'
+        ? `${formatNumber(v.score)}점`
+        : `${formatNumber(v.raw, 2)}${props.values.unit} · ${formatNumber(v.score)}점`;
+    lines.push(`${props.values.label}: ${value}`);
+  }
+  return lines.join('<br/>');
 }
 
-function overlayTooltip(p: OverlayProperties): string {
-  if (p.kind === 'SUPPLY') {
+function zoneTooltip(p: ZoneFeatureProps): string {
+  const layer = props.zoneLayers[p.layer];
+  const head = `<span class="tip-dot" style="background:${layer?.color ?? '#888'}"></span><b>${layer?.label ?? p.layer}</b>`;
+  const lines = [head, p.name];
+  if (p.stage) lines.push(`단계: ${p.stage}`);
+  if (p.rightsBaseDate) lines.push(`권리산정기준일: <b>${p.rightsBaseDate}</b>`);
+  if (p.landPermit) lines.push(`<span class="tip-warn">토지거래허가구역${p.landPermitUntil ? ` (~${p.landPermitUntil})` : ''}</span>`);
+  if (p.households) {
     const ym = p.moveInYm ? `${p.moveInYm.slice(0, 4)}.${p.moveInYm.slice(4)}` : '-';
-    return `<b>${p.category}</b><br/>${p.name}<br/>${formatNumber(p.households)}세대 · ${ym} 입주`;
+    lines.push(`${formatNumber(p.households)}세대 · ${ym} 입주`);
   }
-  return `<b>${p.category}</b> · ${p.stage}<br/>${p.name}${p.rightsBaseDate ? `<br/>권리산정기준일 ${p.rightsBaseDate}` : ''}`;
+  if (layer) lines.push(`<span class="tip-muted">${layer.meaning}</span>`);
+  return `<div class="tip">${lines.join('<br/>')}</div>`;
 }
 
 function renderRegions() {
   if (!map || !props.geojson) return;
   regionLayer?.remove();
+  centers.clear();
   regionLayer = L.geoJSON(props.geojson, {
     style: (f) => regionStyle(admOf(f)),
     onEachFeature: (f, l) => {
+      centers.set(admOf(f), (l as L.Polygon).getBounds().getCenter());
       l.bindTooltip(() => regionTooltip(f), { sticky: true });
       l.on('click', () => emit('select', admOf(f)));
       l.on('mouseover', () => {
@@ -91,38 +121,64 @@ function renderRegions() {
       });
     },
   }).addTo(map);
+  renderRanks();
 }
 
 function restyleRegions() {
-  regionLayer?.eachLayer((l) => {
-    (l as L.Path).setStyle(regionStyle(admOf((l as L.GeoJSON & { feature: GeoJSON.Feature }).feature)));
-  });
+  regionLayer?.eachLayer((l) => (l as L.Path).setStyle(regionStyle(admOf(featureOf(l)))));
 }
 
-function renderOverlays() {
+function zoneStyle(p: ZoneFeatureProps): L.PathOptions {
+  const layer = props.zoneLayers[p.layer];
+  const color = layer?.color ?? '#7a8594';
+  if (layer?.style === 'OUTLINE') {
+    return { pane: 'zones', color, weight: 2.2, opacity: 0.95, dashArray: '6 4', fill: true, fillOpacity: 0.04 };
+  }
+  return { pane: 'zones', color, weight: 1.2, opacity: 0.9, fillColor: color, fillOpacity: 0.42 };
+}
+
+function renderZones() {
   if (!map) return;
-  overlayLayer?.remove();
-  if (!props.overlays) return;
-  overlayLayer = L.geoJSON(props.overlays, {
-    pane: 'overlays',
-    filter: (f) => !props.hiddenCategories.has((f.properties as OverlayProperties).category),
-    style: (f) => {
-      const color = overlayColor((f?.properties as OverlayProperties).category);
-      return { color, weight: 1.5, opacity: 0.9, fillColor: color, fillOpacity: 0.45 };
-    },
-    pointToLayer: (f, latlng) => {
-      const color = overlayColor((f.properties as OverlayProperties).category);
-      return L.circleMarker(latlng, {
-        pane: 'overlays',
+  zoneLayer?.remove();
+  if (!props.zones) return;
+  zoneLayer = L.geoJSON(props.zones, {
+    pane: 'zones',
+    style: (f) => zoneStyle(f?.properties as ZoneFeatureProps),
+    pointToLayer: (f, latlng) =>
+      L.circleMarker(latlng, {
+        pane: 'zones',
         radius: 4,
         color: '#fff',
         weight: 1.2,
-        fillColor: color,
+        fillColor: props.zoneLayers[(f.properties as ZoneFeatureProps).layer]?.color ?? '#2f7de1',
         fillOpacity: 0.95,
-      });
-    },
-    onEachFeature: (f, l) => l.bindTooltip(overlayTooltip(f.properties as OverlayProperties), { sticky: true }),
+      }),
+    onEachFeature: (f, l) => l.bindTooltip(zoneTooltip(f.properties as ZoneFeatureProps), { sticky: true }),
   }).addTo(map);
+}
+
+function renderRanks() {
+  if (!map) return;
+  rankLayer?.remove();
+  rankLayer = L.layerGroup();
+  props.ranks.forEach((r) => {
+    const c = centers.get(r.admCd);
+    if (!c) return;
+    const top = r.rank <= 3 ? ` top${r.rank}` : '';
+    const m = L.marker(c, {
+      pane: 'ranks',
+      icon: L.divIcon({
+        className: 'rank-icon',
+        html: `<div class="rank-badge${top}">${r.rank}</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      }),
+      title: r.label,
+    });
+    m.on('click', () => emit('select', r.admCd));
+    rankLayer!.addLayer(m);
+  });
+  rankLayer.addTo(map);
 }
 
 function renderMarkers() {
@@ -135,7 +191,7 @@ function renderMarkers() {
     .forEach((l) => {
       const m = L.circleMarker([l.lat!, l.lng!], {
         pane: 'listings',
-        radius: 3.5,
+        radius: 4,
         color: '#fff',
         weight: 1.5,
         fillColor: LISTING_COLOR,
@@ -151,7 +207,7 @@ function renderMarkers() {
 function flyToSelected() {
   if (!map || !regionLayer || !props.selected) return;
   regionLayer.eachLayer((l) => {
-    if (admOf((l as L.GeoJSON & { feature: GeoJSON.Feature }).feature) === props.selected) {
+    if (admOf(featureOf(l)) === props.selected) {
       map!.fitBounds((l as L.Polygon).getBounds(), { maxZoom: 15, padding: [40, 40] });
     }
   });
@@ -159,16 +215,17 @@ function flyToSelected() {
 
 onMounted(() => {
   map = L.map(el.value!, { zoomControl: true }).setView([37.5565, 126.978], 11);
-  // 바탕 지도는 회색조로 눌러서 구역 색만 눈에 띄게 한다(스타일의 .basemap 필터).
+  // 바탕 지도는 회색조로 눌러서 점수·구역 색만 눈에 띄게 한다(.basemap 필터).
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 18,
     className: 'basemap',
   }).addTo(map);
-  map.createPane('overlays').style.zIndex = '420';
+  map.createPane('zones').style.zIndex = '420';
   map.createPane('listings').style.zIndex = '430';
+  map.createPane('ranks').style.zIndex = '640';
   renderRegions();
-  renderOverlays();
+  renderZones();
   renderMarkers();
 });
 
@@ -176,7 +233,8 @@ onUnmounted(() => map?.remove());
 
 watch(() => props.geojson, renderRegions);
 watch(() => props.values, restyleRegions);
-watch(() => [props.overlays, props.hiddenCategories], renderOverlays);
+watch(() => [props.zones, props.zoneLayers], renderZones);
+watch(() => props.ranks, renderRanks);
 watch(() => [props.listings, props.showListings], renderMarkers);
 watch(
   () => props.selected,
@@ -205,6 +263,67 @@ defineExpose({ flyToSelected });
 }
 
 .map :deep(.basemap) {
-  filter: grayscale(0.9) brightness(1.04) contrast(0.92);
+  filter: grayscale(1) brightness(1.06) contrast(0.85);
+}
+
+.map :deep(.rank-icon) {
+  background: none;
+  border: none;
+}
+
+.map :deep(.rank-badge) {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: #1d2330;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.map :deep(.rank-badge.top1) {
+  background: #d4a017;
+}
+
+.map :deep(.rank-badge.top2) {
+  background: #8a95a5;
+}
+
+.map :deep(.rank-badge.top3) {
+  background: #b8733d;
+}
+
+.map :deep(.tip) {
+  max-width: 260px;
+  white-space: normal;
+  line-height: 1.45;
+}
+
+.map :deep(.tip-dot) {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+
+.map :deep(.tip-muted) {
+  color: #6b7385;
+  font-size: 11px;
+}
+
+.map :deep(.tip-warn) {
+  color: #d62f6f;
+  font-weight: 600;
+}
+
+.map :deep(.tip-rank) {
+  color: #b8860b;
+  font-weight: 700;
 }
 </style>

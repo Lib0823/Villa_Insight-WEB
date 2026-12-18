@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { scoreColor } from '@/utils/format';
 
-const props = defineProps<{ label: string; value: number | null; max: number; hint?: string }>();
+const props = defineProps<{ label: string; value: number | null; max: number; hint?: string; color?: string }>();
 const ratio = computed(() => (props.value === null ? 0 : Math.max(0, Math.min(1, props.value / props.max))));
 </script>
 
@@ -13,7 +13,7 @@ const ratio = computed(() => (props.value === null ? 0 : Math.max(0, Math.min(1,
       <span class="num">{{ value === null ? '-' : Math.round(value) }} / {{ max }}</span>
     </div>
     <div class="track">
-      <div class="fill" :style="{ width: `${ratio * 100}%`, background: scoreColor(ratio) }"></div>
+      <div class="fill" :style="{ width: `${ratio * 100}%`, background: color ?? scoreColor(ratio) }"></div>
     </div>
   </div>
 </template>

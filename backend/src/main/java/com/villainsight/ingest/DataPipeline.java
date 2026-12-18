@@ -6,9 +6,11 @@ import com.villainsight.region.application.RegionResolver;
 import com.villainsight.region.domain.RegionRepository;
 import com.villainsight.sample.SampleDataSeeder;
 import com.villainsight.sample.SampleWorld;
+import com.villainsight.sample.SampleZoneSeeder;
 import com.villainsight.score.application.ScoreService;
 import com.villainsight.trade.application.TradeIngestService;
 import com.villainsight.trade.domain.TradeKind;
+import com.villainsight.zone.application.ZoneCollectService;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -18,7 +20,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
- * 데이터 파이프라인: 경계 → (샘플) 기준 데이터 → 실거래 → 점수. 각 단계는 ingest_run 에 기록된다.
+ * 데이터 파이프라인: 경계 → (샘플) 기준 데이터 → 규제·지정 구역 → 실거래 → 점수. 각 단계는 ingest_run 에 기록된다.
  * 실거래 뒤에는 TradesCollectedEvent 로 매물 피드·알림이, 점수 뒤에는 ScoresRecomputedEvent 로 알림이 이어진다.
  */
 @Slf4j
@@ -33,6 +35,8 @@ public class DataPipeline {
     private final RegionResolver regionResolver;
     private final SampleWorld sampleWorld;
     private final SampleDataSeeder sampleDataSeeder;
+    private final SampleZoneSeeder sampleZoneSeeder;
+    private final ZoneCollectService zoneCollectService;
     private final TradeIngestService tradeIngestService;
     private final ScoreService scoreService;
     private final ApplicationEventPublisher events;
@@ -50,6 +54,18 @@ public class DataPipeline {
             sampleDataSeeder.seed();
             return IngestResult.of(0, 0);
         });
+    }
+
+    /** 규제·지정 구역. sample 은 샘플 생성, live 는 브이월드 키가 있을 때만 수집한다. */
+    public IngestResult collectZones() {
+        if (properties.isSampleMode()) {
+            return runner.run("zone", "sample", () -> IngestResult.of(0, sampleZoneSeeder.seed()));
+        }
+        if (!zoneCollectService.available()) {
+            log.info("VWORLD_API_KEY 가 없어 규제·지정 구역 수집을 건너뜁니다.");
+            return IngestResult.of(0, 0);
+        }
+        return runner.run("zone", "vworld", () -> zoneCollectService.collect(properties.collect().lawdCodeList()));
     }
 
     public IngestResult collectTrades(List<TradeKind> kinds) {
@@ -80,6 +96,12 @@ public class DataPipeline {
         }
         if (properties.isSampleMode() && !sampleDataSeeder.isSeeded()) {
             seedSample();
+        }
+        boolean zonesMissing = properties.isSampleMode()
+                ? !sampleZoneSeeder.isSeeded()
+                : zoneCollectService.available() && !zoneCollectService.hasData();
+        if (zonesMissing) {
+            collectZones();
         }
         collectAllTrades();
         recomputeScores();

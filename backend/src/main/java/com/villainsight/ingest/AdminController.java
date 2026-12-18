@@ -45,6 +45,12 @@ public class AdminController {
         return pipeline.recomputeScores();
     }
 
+    @Operation(summary = "규제·지정 구역 다시 수집 (sample: 샘플 생성, live: 브이월드)")
+    @PostMapping("/ingest/zones")
+    public IngestResult zones() {
+        return pipeline.collectZones();
+    }
+
     @Operation(summary = "행정동 경계 다시 적재")
     @PostMapping("/ingest/boundaries")
     public IngestResult boundaries() {

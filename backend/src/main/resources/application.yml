@@ -53,6 +53,13 @@ app:
     page-size: 1000
   kakao:
     rest-api-key: ${KAKAO_REST_API_KEY:}
+  vworld:
+    api-key: ${VWORLD_API_KEY:}
+    domain: ${VWORLD_DOMAIN:http://localhost:5173}
+    base-url: https://api.vworld.kr/req/data
+    page-size: 1000
+    # 용도지역·지구는 자주 바뀌지 않아 주 1회(일요일 05:00) 갱신
+    zone-cron: "0 0 5 * * SUN"
   collect:
     lawd-codes: ${COLLECT_LAWD_CODES:}
     months-back: 24

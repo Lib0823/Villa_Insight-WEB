@@ -17,13 +17,21 @@ import type {
   SimulationParams,
   SystemStatus,
   WatchOverview,
+  ZoneCatalog,
+  ZoneHit,
 } from './types';
 
 export const mapApi = {
   boundaries: (sido = '11') => api.get<GeoJSON.FeatureCollection>('/map/boundaries', { sido }),
-  overlays: (sido = '11') => api.get<GeoJSON.FeatureCollection>('/map/overlays', { sido }),
   layers: () => api.get<MapLayer[]>('/map/layers'),
   values: (sido: string, layer: string) => api.get<MapValues>('/map/values', { sido, layer }),
+};
+
+export const zoneApi = {
+  catalog: (sido = '11') => api.get<ZoneCatalog>('/zones/catalog', { sido }),
+  features: (layers: string[], sido = '11') =>
+    api.get<GeoJSON.FeatureCollection>('/zones/features', { sido, layers: layers.join(',') }),
+  inRegion: (admCd: string) => api.get<ZoneHit[]>(`/zones/regions/${admCd}`),
 };
 
 export const regionApi = {

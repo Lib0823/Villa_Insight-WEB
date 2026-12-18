@@ -1,96 +1,181 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import type { RegionDetail, RegionTrend } from '@/api/types';
+import { computed, ref } from 'vue';
+import type { RegionDetail, RegionTrend, ZoneHit } from '@/api/types';
 import { formatManwon, formatNumber, formatPercent, formatRatio } from '@/utils/format';
+import { GROUP_COLORS } from '@/utils/mapPalette';
 import ScoreBar from './ScoreBar.vue';
 import TrendChart from './TrendChart.vue';
 
-defineProps<{ detail: RegionDetail; trend: RegionTrend | null; watched: boolean }>();
+const props = defineProps<{
+  detail: RegionDetail;
+  trend: RegionTrend | null;
+  zones: ZoneHit[];
+  watched: boolean;
+}>();
 defineEmits<{ toggleWatch: [] }>();
-const showItems = ref(true);
 
+const showItems = ref(false);
 const STATUS_TEXT: Record<string, string> = { SAMPLE_SHORTAGE: '표본 부족', NO_DATA: '데이터 없음' };
+
+/** 게이지: 반지름 42 원의 둘레 중 점수 비율만큼 칠한다. */
+const CIRCUMFERENCE = 2 * Math.PI * 42;
+const gauge = computed(() => {
+  const s = props.detail.score;
+  const ratio = s ? Math.max(0, Math.min(1, s.total / s.max)) : 0;
+  return { dash: `${ratio * CIRCUMFERENCE} ${CIRCUMFERENCE}`, ratio };
+});
+
+const topPercent = computed(() => {
+  const s = props.detail.score;
+  return s ? Math.max(1, Math.round((s.rankInSido / s.regionCountInSido) * 100)) : null;
+});
+
+const tone = computed(() => {
+  const p = topPercent.value;
+  if (p === null) return 'gray';
+  return p <= 20 ? 'good' : p <= 60 ? 'mid' : 'low';
+});
+
+/** 투자에 바로 걸리는 구역(거래 규제·건축 제한·재해)은 경고로 위에 올린다. */
+const WARNING_GROUPS = ['거래 규제', '건축 제한', '재해'];
+const warnings = computed(() => props.zones.filter((z) => WARNING_GROUPS.includes(z.group)));
+const otherZones = computed(() => props.zones.filter((z) => !WARNING_GROUPS.includes(z.group)));
+
+const change = computed(() => props.detail.stat?.priceChange12m ?? null);
 </script>
 
 <template>
   <div class="stack">
-    <div class="card conclusion" :class="detail.score && detail.score.total >= 600 ? 'good' : 'warn'">
-      <div class="row" style="justify-content: space-between">
+    <div class="card hero" :class="tone">
+      <div class="hero-top">
         <div>
-          <div class="muted small">{{ detail.region.sggNm }} · {{ detail.adjustedArea ? '조정대상지역' : '비조정지역' }}</div>
+          <div class="muted small">
+            {{ detail.region.sggNm }}
+            <span v-if="detail.adjustedArea" class="pill warn">조정대상지역</span>
+          </div>
           <h2>{{ detail.region.admNm }}</h2>
         </div>
-        <button @click="$emit('toggleWatch')">{{ watched ? '★ 관심 지역' : '☆ 관심 저장' }}</button>
+        <button class="watch" :class="{ on: watched }" @click="$emit('toggleWatch')">
+          {{ watched ? '★ 관심 지역' : '☆ 관심 저장' }}
+        </button>
       </div>
-      <template v-if="detail.score">
-        <div class="total">
-          <span class="big">{{ formatNumber(detail.score.total) }}</span>
-          <span class="muted"> / {{ detail.score.max }}점</span>
-          <span class="badge" style="margin-left: 8px"
-            >시·도 {{ detail.score.rankInSido }}위 / {{ detail.score.regionCountInSido }}</span
-          >
+      <div v-if="detail.score" class="hero-body">
+        <svg class="gauge" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="42" class="gauge-bg" />
+          <circle cx="50" cy="50" r="42" class="gauge-fill" :stroke-dasharray="gauge.dash" />
+          <text x="50" y="50" class="gauge-num">{{ formatNumber(detail.score.total) }}</text>
+          <text x="50" y="66" class="gauge-max">/ {{ detail.score.max }}</text>
+        </svg>
+        <div class="hero-info">
+          <div class="rank-line">
+            서울 <b>{{ detail.score.rankInSido }}위</b>
+            <span class="muted"> / {{ detail.score.regionCountInSido }}</span>
+          </div>
+          <div class="top-pill">상위 {{ topPercent }}%</div>
+          <div class="chips">
+            <span v-for="s in detail.score.strengths" :key="s" class="chip good">{{ s }}</span>
+          </div>
+          <div v-for="p in detail.score.penalties" :key="p.code" class="chip bad">−{{ p.points }} {{ p.label }}</div>
         </div>
-        <div class="small">
-          강점: <b>{{ detail.score.strengths.join(', ') || '-' }}</b>
-        </div>
-        <div v-for="p in detail.score.penalties" :key="p.code" class="small" style="color: var(--danger)">
-          감점 −{{ p.points }}: {{ p.label }}
-        </div>
-      </template>
+      </div>
       <div v-else class="muted">이 동은 실거래 표본이 없어 점수가 없습니다.</div>
     </div>
 
-    <div class="card" v-if="detail.score">
+    <div v-if="warnings.length" class="card alert-card">
+      <h3>투자 전 확인할 규제</h3>
+      <div v-for="z in warnings" :key="z.layer + z.name" class="warn-row" :title="z.meaning">
+        <span class="swatch" :style="{ background: z.color }"></span>
+        <div>
+          <b>{{ z.label }}</b> <span class="muted small">동 면적의 {{ z.sharePercent }}%</span>
+          <div class="muted small">{{ z.name }}</div>
+          <div class="small">{{ z.meaning }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="otherZones.length" class="card">
+      <h3>이 동의 구역</h3>
+      <div v-for="z in otherZones" :key="z.layer + z.name" class="zone-row" :title="z.meaning">
+        <span class="swatch" :style="{ background: z.color }"></span>
+        <div class="zone-main">
+          <div class="zone-head">
+            <b>{{ z.label }}</b>
+            <span class="muted small">동 면적의 {{ z.sharePercent }}%</span>
+          </div>
+          <div v-if="z.group === '정비사업'" class="muted small">{{ z.name }}</div>
+          <div class="share"><span :style="{ width: `${Math.min(100, z.sharePercent)}%`, background: z.color }"></span></div>
+          <div v-if="z.stage || z.rightsBaseDate" class="small">
+            <span v-if="z.stage" class="chip">{{ z.stage }}</span>
+            <span v-if="z.rightsBaseDate" class="chip strong">권리산정기준일 {{ z.rightsBaseDate }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="detail.stat" class="tiles">
+      <div class="tile">
+        <div class="label">빌라 중위 매매가</div>
+        <div class="value">{{ formatManwon(detail.stat.medianPrice) }}</div>
+      </div>
+      <div class="tile">
+        <div class="label">공시가 배수</div>
+        <div class="value">{{ formatRatio(detail.stat.medianPriceRatio) }}</div>
+      </div>
+      <div class="tile" :class="change === null ? '' : change >= 0 ? 'up' : 'down'">
+        <div class="label">12개월 변동</div>
+        <div class="value">
+          <span v-if="change !== null">{{ change >= 0 ? '▲' : '▼' }}</span> {{ formatPercent(change) }}
+        </div>
+      </div>
+      <div class="tile">
+        <div class="label">1인 가구</div>
+        <div class="value">
+          {{ detail.stat.singleRatio === null ? '-' : formatPercent(detail.stat.singleRatio * 100, 0) }}
+        </div>
+      </div>
+      <div class="tile">
+        <div class="label">매물</div>
+        <div class="value">{{ detail.stat.listingCount ?? 0 }}<small>건</small></div>
+      </div>
+      <div class="tile">
+        <div class="label">세대</div>
+        <div class="value">{{ formatNumber(detail.stat.households) }}</div>
+      </div>
+    </div>
+
+    <div v-if="detail.score" class="card">
       <h3>4그룹 점수</h3>
       <div class="stack" style="gap: 10px">
-        <ScoreBar v-for="g in detail.score.groups" :key="g.group" :label="g.label" :value="g.score" :max="g.max" />
+        <ScoreBar
+          v-for="g in detail.score.groups"
+          :key="g.group"
+          :label="g.label"
+          :value="g.score"
+          :max="g.max"
+          :color="GROUP_COLORS[g.group]"
+        />
       </div>
-      <button class="small" style="margin-top: 12px" @click="showItems = !showItems">
-        {{ showItems ? '11개 항목 접기' : '11개 항목 펼치기' }}
+      <button class="small toggle" @click="showItems = !showItems">
+        {{ showItems ? '11개 항목 접기 ▴' : '11개 항목 자세히 ▾' }}
       </button>
-      <table v-if="showItems" style="margin-top: 8px">
-        <thead>
-          <tr>
-            <th>항목</th>
-            <th class="num">원값</th>
-            <th class="num">점수</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="i in detail.score.items" :key="i.metric" :title="i.formula">
-            <td>
-              {{ i.label }}
-              <span class="muted small">{{ i.higherIsBetter ? '↑' : '↓' }}</span>
-            </td>
-            <td class="num">
-              {{ i.raw === null ? '-' : formatNumber(i.raw, 2) }}<span class="muted small">{{ i.unit }}</span>
-              <div v-if="i.sampleSize !== null" class="muted small">표본 {{ i.sampleSize }}건</div>
-            </td>
-            <td class="num">
-              <span v-if="i.status === 'OK'">{{ formatNumber(i.score) }}</span>
-              <span v-else class="badge gray">{{ STATUS_TEXT[i.status] }}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="sample-note">항목 위에 마우스를 올리면 계산식이 보입니다. 같은 시·도 안 백분위(0~100), ↓는 낮을수록 좋음.</div>
-    </div>
-
-    <div class="card" v-if="detail.stat">
-      <h3>동 통계</h3>
-      <div class="grid-2 small">
-        <div><span class="muted">중위 매매가</span><br />{{ formatManwon(detail.stat.medianPrice) }}</div>
-        <div><span class="muted">공시가 배수</span><br />{{ formatRatio(detail.stat.medianPriceRatio) }}</div>
-        <div><span class="muted">12개월 변동</span><br />{{ formatPercent(detail.stat.priceChange12m) }}</div>
-        <div><span class="muted">세대 / 1인 가구</span><br />{{ formatNumber(detail.stat.households) }} / {{
-          detail.stat.singleRatio === null ? '-' : formatPercent(detail.stat.singleRatio * 100, 0)
-        }}</div>
-        <div><span class="muted">매물</span><br />{{ detail.stat.listingCount ?? 0 }}건</div>
-        <div><span class="muted">정비구역</span><br />{{ detail.stat.zoneCount ?? 0 }}곳</div>
+      <div v-if="showItems" class="items">
+        <div v-for="i in detail.score.items" :key="i.metric" class="item" :title="i.formula">
+          <span class="dot" :style="{ background: GROUP_COLORS[i.group] }"></span>
+          <span class="item-label">{{ i.label }} <span class="muted small">{{ i.higherIsBetter ? '↑' : '↓' }}</span></span>
+          <span class="item-raw muted small">
+            {{ i.raw === null ? '-' : formatNumber(i.raw, 2) }}{{ i.unit }}
+          </span>
+          <span v-if="i.status === 'OK'" class="item-bar">
+            <span :style="{ width: `${i.score ?? 0}%`, background: GROUP_COLORS[i.group] }"></span>
+          </span>
+          <span v-else class="badge gray">{{ STATUS_TEXT[i.status] }}</span>
+          <span class="item-score">{{ i.status === 'OK' ? formatNumber(i.score) : '' }}</span>
+        </div>
+        <div class="sample-note">같은 시·도 안 백분위(0~100). ↓는 낮을수록 좋음. 항목에 마우스를 올리면 계산식이 보입니다.</div>
       </div>
     </div>
 
-    <div class="card" v-if="trend && trend.points.length">
+    <div v-if="trend && trend.points.length" class="card">
       <h3>빌라 ㎡당 매매 중위가 추이</h3>
       <TrendChart :series="[trend]" />
     </div>
@@ -98,12 +183,296 @@ const STATUS_TEXT: Record<string, string> = { SAMPLE_SHORTAGE: '표본 부족', 
 </template>
 
 <style scoped>
-.total {
-  margin: 8px 0 4px;
+.hero {
+  border-left: 4px solid var(--border);
 }
 
-.big {
-  font-size: 32px;
+.hero.good {
+  border-left-color: var(--good);
+}
+
+.hero.mid {
+  border-left-color: var(--accent);
+}
+
+.hero.low {
+  border-left-color: var(--warn);
+}
+
+.hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.hero-top h2 {
+  font-size: 22px;
+  margin: 2px 0 0;
+}
+
+.watch.on {
+  color: #b8860b;
+  border-color: #e9c46a;
+  background: #fff8e1;
+}
+
+.hero-body {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.gauge {
+  width: 112px;
+  height: 112px;
+  flex: none;
+}
+
+.gauge-bg {
+  fill: none;
+  stroke: #eef0f4;
+  stroke-width: 10;
+}
+
+.gauge-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 10;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+}
+
+.hero.good .gauge-fill {
+  stroke: var(--good);
+}
+
+.hero.low .gauge-fill {
+  stroke: var(--warn);
+}
+
+.gauge-num {
+  font-size: 22px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  fill: var(--text);
+}
+
+.gauge-max {
+  font-size: 10px;
+  text-anchor: middle;
+  fill: var(--muted);
+}
+
+.hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rank-line {
+  font-size: 15px;
+}
+
+.top-pill {
+  align-self: flex-start;
   font-weight: 700;
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.hero.good .top-pill {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.hero.low .top-pill {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.pill {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-left: 4px;
+}
+
+.pill.warn {
+  background: var(--warn-soft);
+  color: #9a6b00;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  display: inline-block;
+  font-size: 11px;
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: #f1f3f6;
+  margin-right: 4px;
+}
+
+.chip.good {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.chip.bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.chip.strong {
+  background: #fde7ef;
+  color: #b0204f;
+  font-weight: 600;
+}
+
+.alert-card {
+  border-color: #f3b6c8;
+  background: #fff7f9;
+}
+
+.alert-card h3 {
+  color: #b0204f;
+}
+
+.warn-row,
+.zone-row {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.warn-row + .warn-row,
+.zone-row + .zone-row {
+  border-top: 1px dashed var(--border);
+}
+
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-top: 4px;
+}
+
+.zone-main {
+  flex: 1;
+}
+
+.zone-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.share {
+  height: 5px;
+  border-radius: 999px;
+  background: #eef0f4;
+  overflow: hidden;
+  margin: 3px 0 4px;
+}
+
+.share span {
+  display: block;
+  height: 100%;
+  opacity: 0.8;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.tile .label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tile .value {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile .value small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.tile.up .value {
+  color: var(--danger);
+}
+
+.tile.down .value {
+  color: var(--accent);
+}
+
+.toggle {
+  margin-top: 12px;
+}
+
+.items {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 10px 1fr 72px 90px 26px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.item-raw {
+  text-align: right;
+}
+
+.item-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #eef0f4;
+  overflow: hidden;
+}
+
+.item-bar span {
+  display: block;
+  height: 100%;
+}
+
+.item-score {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
 }
 </style>
