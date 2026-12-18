@@ -126,4 +126,37 @@ const ratioTone = computed(() => {
   height: 100%;
   background: #12a594;
 }
+
+/* 휴대폰: 지표를 한 줄로 두고 옆으로 넘겨 보게 해 지도 자리를 확보한다. */
+@media (max-width: 640px) {
+  .kpis {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    margin: 0 -2px;
+    padding-bottom: 2px;
+  }
+
+  .kpis::-webkit-scrollbar {
+    display: none;
+  }
+
+  .area,
+  .kpi {
+    flex: none;
+    min-width: 0;
+    padding: 5px 10px;
+  }
+
+  .value {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .name {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}
 </style>

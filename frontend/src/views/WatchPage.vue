@@ -308,4 +308,10 @@ onMounted(load);
 .results li:hover {
   background: var(--accent-soft);
 }
+
+@media (max-width: 640px) {
+  .compare th {
+    min-width: 128px;
+  }
+}
 </style>

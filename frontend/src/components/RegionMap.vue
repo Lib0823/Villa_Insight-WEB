@@ -230,7 +230,17 @@ onMounted(() => {
   renderMarkers();
 });
 
-onUnmounted(() => map?.remove());
+// 화면 회전·레이아웃 변경으로 지도 칸 크기가 바뀌면 타일을 다시 맞춘다.
+let resizeObserver: ResizeObserver | undefined;
+onMounted(() => {
+  resizeObserver = new ResizeObserver(() => map?.invalidateSize());
+  if (el.value) resizeObserver.observe(el.value);
+});
+
+onUnmounted(() => {
+  resizeObserver?.disconnect();
+  map?.remove();
+});
 
 watch(() => props.geojson, renderRegions);
 watch(() => props.values, restyleRegions);

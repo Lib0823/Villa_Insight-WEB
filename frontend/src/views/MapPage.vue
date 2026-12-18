@@ -26,6 +26,7 @@ import RegionMap from '@/components/RegionMap.vue';
 import RegionPanel from '@/components/RegionPanel.vue';
 import StatsStrip from '@/components/StatsStrip.vue';
 import { SCORE_GRADIENT } from '@/utils/mapPalette';
+import { isMobile } from '@/utils/viewport';
 
 const SIDO = '11';
 /** 동 바탕색을 끈 상태. 행정동은 경계선만 보인다. */
@@ -62,6 +63,7 @@ const catalog = ref<ZoneCatalog | null>(null);
 const visibleLayers = ref<Set<string>>(new Set());
 const zones = ref<GeoJSON.FeatureCollection | null>(null);
 const showListings = ref(true);
+const panelEl = ref<HTMLElement>();
 
 const layerDescription = computed(() => layers.value.find((l) => l.code === layer.value)?.description ?? '');
 
@@ -121,6 +123,8 @@ function setGroup(group: ZoneGroupView, on: boolean) {
 
 async function select(admCd: string) {
   selected.value = admCd;
+  // 휴대폰은 패널이 지도 아래에 있어, 동을 누르면 정보가 보이게 내려 준다.
+  if (isMobile()) window.setTimeout(() => panelEl.value?.scrollIntoView({ behavior: 'smooth' }), 150);
   tab.value = 'region';
   showForm.value = false;
   router.replace({ query: { adm: admCd } });
@@ -246,7 +250,7 @@ onMounted(async () => {
           <div class="rank-hint"><span class="badge-dot">1</span> 추천 순위 TOP {{ ranks.length }}</div>
         </div>
       </div>
-      <aside class="panel">
+      <aside ref="panelEl" class="panel">
         <div class="tabs">
           <button :class="{ on: tab === 'region' }" :disabled="!detail" @click="tab = 'region'">
             {{ detail ? detail.region.admNm : '동 정보' }}
@@ -483,6 +487,73 @@ onMounted(async () => {
 
   .panel {
     width: 100%;
+  }
+}
+
+/* 휴대폰: 지도를 화면 대부분에, 검색·바탕색은 한 줄씩 꽉 차게, 범례는 작게. PC 배치는 건드리지 않는다. */
+@media (max-width: 640px) {
+  .map-page {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .toolbar {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .controls {
+    gap: 6px;
+  }
+
+  .search {
+    flex: 1 1 100%;
+  }
+
+  .search input {
+    width: 100%;
+  }
+
+  .results {
+    width: 100%;
+  }
+
+  .controls select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .map-wrap {
+    height: 72svh;
+    min-height: 380px;
+  }
+
+  .scale-legend {
+    bottom: 8px;
+    left: 8px;
+    width: 132px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
+  .scale-title {
+    margin-bottom: 2px;
+  }
+
+  .rank-hint {
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+
+  .tabs {
+    position: sticky;
+    top: 48px;
+    z-index: 950;
+  }
+
+  .tabs button {
+    padding: 8px 4px;
+    font-size: 14px;
   }
 }
 </style>

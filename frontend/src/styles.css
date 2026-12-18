@@ -210,3 +210,15 @@ th {
     padding: 12px;
   }
 }
+
+/* 휴대폰: 카드가 내용(넓은 표 등) 때문에 화면 밖으로 밀려나지 않게 하고 여백을 줄인다. */
+@media (max-width: 640px) {
+  .card {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .page {
+    padding: 8px;
+  }
+}

@@ -106,4 +106,21 @@ nav a.router-link-active {
     display: none;
   }
 }
+
+@media (max-width: 640px) {
+  .topbar {
+    height: 48px;
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  nav a {
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+
+  .status {
+    display: none;
+  }
+}
 </style>

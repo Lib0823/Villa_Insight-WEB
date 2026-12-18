@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isMobile } from '@/utils/viewport';
 import { ref } from 'vue';
 import type { ZoneCatalog, ZoneGroupView, ZoneLayerView } from '@/api/types';
 import { LISTING_COLOR } from '@/utils/mapPalette';
@@ -16,7 +17,8 @@ const emit = defineEmits<{
   'update:showListings': [value: boolean];
 }>();
 
-const open = ref(true);
+// 휴대폰에서는 지도를 가리지 않게 접은 채로 시작한다.
+const open = ref(!isMobile());
 const expanded = ref<Set<string>>(new Set());
 
 function groupState(g: ZoneGroupView): 'on' | 'off' | 'partial' {
@@ -285,5 +287,19 @@ function swatchStyle(l: ZoneLayerView) {
   font-size: 10.5px;
   color: var(--muted);
   line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .layer-panel {
+    top: 8px;
+    right: 8px;
+    width: 200px;
+    max-height: calc(100% - 16px);
+    font-size: 13px;
+  }
+
+  .layer-panel.closed {
+    width: auto;
+  }
 }
 </style>

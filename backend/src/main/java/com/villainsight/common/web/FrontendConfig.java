@@ -4,11 +4,13 @@ import com.villainsight.common.config.AppProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -46,8 +48,13 @@ public class FrontendConfig implements WebMvcConfigurer {
         }
         log.info("화면 파일 제공: {}", dist);
         Resource index = new FileSystemResource(dist.resolve("index.html"));
+        // 빌드 파일은 이름에 해시가 붙어 오래 캐시해도 되고, index.html 은 새 빌드를 바로 받도록 캐시하지 않는다.
+        registry.addResourceHandler("/assets/**")
+                .addResourceLocations(dist.resolve("assets").toUri().toString())
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic());
         registry.addResourceHandler("/**")
                 .addResourceLocations(dist.toUri().toString())
+                .setCacheControl(CacheControl.noCache())
                 .resourceChain(true)
                 .addResolver(new PathResourceResolver() {
                     @Override

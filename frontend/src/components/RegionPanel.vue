@@ -492,4 +492,29 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
 }
+
+@media (max-width: 640px) {
+  .hero-top h2 {
+    font-size: 19px;
+  }
+
+  .gauge {
+    width: 92px;
+    height: 92px;
+  }
+
+  .hero-body {
+    gap: 12px;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .item {
+    grid-template-columns: 10px 1fr 60px 60px 24px;
+    gap: 6px;
+    font-size: 12px;
+  }
+}
 </style>
