@@ -60,6 +60,12 @@ app:
     page-size: 1000
     # 용도지역·지구는 자주 바뀌지 않아 주 1회(일요일 05:00) 갱신
     zone-cron: "0 0 5 * * SUN"
+  web:
+    # 빌드한 화면(npm run build) 위치. 있으면 백엔드가 화면까지 한 주소로 내보낸다.
+    frontend-dist: ${FRONTEND_DIST:../frontend/dist}
+    # 외부에 열 때 쓰는 로그인. 비밀번호가 비어 있으면 로그인 없이 열린다(로컬 개발).
+    auth-user: ${APP_AUTH_USER:villa}
+    auth-password: ${APP_AUTH_PASSWORD:}
   seoul:
     # 서울 열린데이터광장(data.seoul.go.kr) 인증키
     api-key: ${SEOUL_OPEN_API_KEY:}

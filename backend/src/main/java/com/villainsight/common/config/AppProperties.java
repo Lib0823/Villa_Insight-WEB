@@ -15,6 +15,7 @@ public record AppProperties(
         Kakao kakao,
         Vworld vworld,
         SeoulOpenApi seoul,
+        Web web,
         Collect collect,
         Boundary boundary,
         Sample sample,
@@ -58,6 +59,17 @@ public record AppProperties(
 
         public boolean hasKey() {
             return apiKey != null && !apiKey.isBlank();
+        }
+    }
+
+    /**
+     * 화면 배포와 접속 제한. frontendDist 에 빌드된 화면이 있으면 이 서버가 함께 내보낸다(한 주소로 외부 공개용).
+     * authPassword 가 있으면 모든 요청에 HTTP Basic 로그인을 요구한다.
+     */
+    public record Web(String frontendDist, String authUser, String authPassword) {
+
+        public boolean authEnabled() {
+            return authPassword != null && !authPassword.isBlank();
         }
     }
 

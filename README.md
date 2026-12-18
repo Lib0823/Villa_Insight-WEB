@@ -131,3 +131,12 @@ docker compose down -v && docker compose up -d
 ## 주의
 
 이 서비스의 점수와 세금·대출 계산은 참고용이며 법률·세무·투자 자문이 아닙니다.
+
+## 외부에서 접속하기 (임시, 이 Mac에서)
+
+1. `.env` 에 `APP_AUTH_PASSWORD` 를 넣습니다(비어 있으면 스크립트가 멈춥니다). 아이디는 `APP_AUTH_USER`(기본 `villa`).
+2. 백엔드를 띄웁니다: `cd backend && ./gradlew bootRun`
+3. `./scripts/share.sh` 를 실행하면 화면을 빌드하고 Cloudflare quick tunnel 주소(`https://….trycloudflare.com`)를 출력합니다.
+
+- 백엔드가 빌드된 화면(`frontend/dist`)과 API를 한 주소로 내보내고, 모든 요청에 로그인(HTTP Basic)을 요구합니다.
+- Mac이 잠들거나 Colima·백엔드가 멈추면 접속이 끊깁니다. 주소는 실행할 때마다 바뀝니다. 계속 쓸 거면 서버로 옮기세요.
