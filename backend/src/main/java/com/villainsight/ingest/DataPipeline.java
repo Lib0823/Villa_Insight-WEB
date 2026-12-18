@@ -11,6 +11,7 @@ import com.villainsight.score.application.ScoreService;
 import com.villainsight.trade.application.TradeIngestService;
 import com.villainsight.trade.domain.TradeKind;
 import com.villainsight.zone.application.ZoneCollectService;
+import com.villainsight.zone.application.ZoneSourceCollector;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -37,6 +38,7 @@ public class DataPipeline {
     private final SampleDataSeeder sampleDataSeeder;
     private final SampleZoneSeeder sampleZoneSeeder;
     private final ZoneCollectService zoneCollectService;
+    private final ZoneSourceCollector zoneSourceCollector;
     private final TradeIngestService tradeIngestService;
     private final ScoreService scoreService;
     private final ApplicationEventPublisher events;
@@ -66,6 +68,20 @@ public class DataPipeline {
             return IngestResult.of(0, 0);
         }
         return runner.run("zone", "vworld", () -> zoneCollectService.collect(properties.collect().lawdCodeList()));
+    }
+
+    /**
+     * 서울시 정비구역 현황과 고시·공고(토지거래허가, 정비구역 지정, 권리산정기준일). sample 모드는 샘플 구역과 함께 이미 만들어진다.
+     */
+    public IngestResult collectNotices() {
+        if (properties.isSampleMode()) {
+            return IngestResult.of(0, 0);
+        }
+        if (!zoneSourceCollector.available()) {
+            log.info("SEOUL_OPEN_API_KEY 가 없어 서울시 정비구역·고시 수집을 건너뜁니다.");
+            return IngestResult.of(0, 0);
+        }
+        return zoneSourceCollector.collect();
     }
 
     public IngestResult collectTrades(List<TradeKind> kinds) {
@@ -102,6 +118,9 @@ public class DataPipeline {
                 : zoneCollectService.available() && !zoneCollectService.hasData();
         if (zonesMissing) {
             collectZones();
+        }
+        if (!properties.isSampleMode() && !zoneSourceCollector.hasData()) {
+            collectNotices();
         }
         collectAllTrades();
         recomputeScores();

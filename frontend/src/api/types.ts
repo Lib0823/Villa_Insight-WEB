@@ -50,6 +50,8 @@ export interface ZoneFeatureProps {
   rightsBaseDate?: string | null;
   landPermit?: boolean;
   landPermitUntil?: string | null;
+  approx?: boolean;
+  location?: string | null;
   households?: number;
   moveInYm?: string;
 }
@@ -65,6 +67,8 @@ export interface ZoneHit {
   stage: string | null;
   rightsBaseDate: string | null;
   sharePercent: number;
+  /** 경계가 없어 대표 지번 좌표에 면적만큼 원으로 그린 구역 */
+  approx: boolean;
 }
 
 export interface MapValues {
@@ -431,4 +435,28 @@ export interface WatchOverview {
 export interface SystemStatus {
   phase: 'STARTING' | 'PREPARING' | 'READY' | 'FAILED';
   message: string;
+}
+
+export type NoticeCategory =
+  | 'LAND_PERMIT'
+  | 'RIGHTS_BASE_DATE'
+  | 'FAST_TRACK'
+  | 'MOA_TOWN'
+  | 'ZONE_DESIGNATION'
+  | 'ZONE_RELEASE';
+
+export interface ZoneNotice {
+  id: number;
+  category: NoticeCategory;
+  categoryLabel: string;
+  title: string;
+  summary: string | null;
+  organ: string | null;
+  publishedOn: string;
+  effectiveFrom: string | null;
+  effectiveUntil: string | null;
+  baseDate: string | null;
+  url: string | null;
+  source: string;
+  zoneNames: string[];
 }

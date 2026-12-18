@@ -19,6 +19,7 @@ import type {
   WatchOverview,
   ZoneCatalog,
   ZoneHit,
+  ZoneNotice,
 } from './types';
 
 export const mapApi = {
@@ -32,6 +33,8 @@ export const zoneApi = {
   features: (layers: string[], sido = '11') =>
     api.get<GeoJSON.FeatureCollection>('/zones/features', { sido, layers: layers.join(',') }),
   inRegion: (admCd: string) => api.get<ZoneHit[]>(`/zones/regions/${admCd}`),
+  regionNotices: (admCd: string) => api.get<ZoneNotice[]>(`/zones/regions/${admCd}/notices`, { limit: 10 }),
+  recentNotices: (limit = 8) => api.get<ZoneNotice[]>('/zones/notices', { limit }),
 };
 
 export const regionApi = {

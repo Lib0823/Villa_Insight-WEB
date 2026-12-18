@@ -14,6 +14,7 @@ public record AppProperties(
         PublicData publicData,
         Kakao kakao,
         Vworld vworld,
+        SeoulOpenApi seoul,
         Collect collect,
         Boundary boundary,
         Sample sample,
@@ -43,6 +44,17 @@ public record AppProperties(
 
     /** 브이월드 2D 데이터 API (용도지역·지구 등 구역 경계). domain 은 키 발급 때 등록한 URL. */
     public record Vworld(String apiKey, String domain, String baseUrl, int pageSize, String zoneCron) {
+
+        public boolean hasKey() {
+            return apiKey != null && !apiKey.isBlank();
+        }
+    }
+
+    /**
+     * 서울 열린데이터광장 Open API. 정비사업 현황(upisRebuild)과 고시공고(tvvWcmBoardB0277New).
+     * noticeScan: 한 번에 훑는 최근 고시·공고 수, rebuildSinceYear: 이 해 이후 결정된 정비구역만 지도에 올린다.
+     */
+    public record SeoulOpenApi(String apiKey, String baseUrl, int noticeScan, int rebuildSinceYear, String noticeCron) {
 
         public boolean hasKey() {
             return apiKey != null && !apiKey.isBlank();

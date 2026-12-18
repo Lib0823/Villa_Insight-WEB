@@ -27,6 +27,18 @@ public class IngestScheduler {
         }
     }
 
+    @Scheduled(cron = "${app.seoul.notice-cron}")
+    public void dailyNotices() {
+        if (status.get().phase() != SystemStatus.Phase.READY) {
+            return;
+        }
+        try {
+            pipeline.collectNotices();
+        } catch (RuntimeException e) {
+            log.error("서울시 정비구역·고시 수집 실패", e);
+        }
+    }
+
     @Scheduled(cron = "${app.vworld.zone-cron}")
     public void weeklyZones() {
         if (status.get().phase() != SystemStatus.Phase.READY) {

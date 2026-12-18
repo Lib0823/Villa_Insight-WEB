@@ -51,6 +51,12 @@ public class AdminController {
         return pipeline.collectZones();
     }
 
+    @Operation(summary = "서울시 정비구역 현황·결정고시·고시공고 다시 수집 (live, SEOUL_OPEN_API_KEY 필요)")
+    @PostMapping("/ingest/notices")
+    public IngestResult notices() {
+        return pipeline.collectNotices();
+    }
+
     @Operation(summary = "행정동 경계 다시 적재")
     @PostMapping("/ingest/boundaries")
     public IngestResult boundaries() {

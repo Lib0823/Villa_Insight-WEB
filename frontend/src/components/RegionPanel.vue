@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { RegionDetail, RegionTrend, ZoneHit } from '@/api/types';
+import type { RegionDetail, RegionTrend, ZoneHit, ZoneNotice } from '@/api/types';
 import { formatManwon, formatNumber, formatPercent, formatRatio } from '@/utils/format';
 import { GROUP_COLORS } from '@/utils/mapPalette';
+import NoticeList from './NoticeList.vue';
 import ScoreBar from './ScoreBar.vue';
 import TrendChart from './TrendChart.vue';
 
@@ -10,6 +11,7 @@ const props = defineProps<{
   detail: RegionDetail;
   trend: RegionTrend | null;
   zones: ZoneHit[];
+  notices: ZoneNotice[];
   watched: boolean;
 }>();
 defineEmits<{ toggleWatch: [] }>();
@@ -93,13 +95,18 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
       </div>
     </div>
 
+    <div v-if="notices.length" class="card">
+      <h3>관련 고시·공고 <span class="muted small">최신순</span></h3>
+      <NoticeList :notices="notices" />
+    </div>
+
     <div v-if="otherZones.length" class="card">
       <h3>이 동의 구역</h3>
       <div v-for="z in otherZones" :key="z.layer + z.name" class="zone-row" :title="z.meaning">
         <span class="swatch" :style="{ background: z.color }"></span>
         <div class="zone-main">
           <div class="zone-head">
-            <b>{{ z.label }}</b>
+            <b>{{ z.label }} <span v-if="z.approx" class="approx" title="공개 데이터에 경계가 없어 대표 지번 위치에 면적만큼 원으로 그렸습니다">위치 근사</span></b>
             <span class="muted small">동 면적의 {{ z.sharePercent }}%</span>
           </div>
           <div v-if="z.group === '정비사업'" class="muted small">{{ z.name }}</div>
@@ -337,6 +344,16 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
   background: #fde7ef;
   color: #b0204f;
   font-weight: 600;
+}
+
+.approx {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: 4px;
 }
 
 .alert-card {

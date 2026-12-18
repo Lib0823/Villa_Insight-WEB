@@ -60,6 +60,14 @@ app:
     page-size: 1000
     # 용도지역·지구는 자주 바뀌지 않아 주 1회(일요일 05:00) 갱신
     zone-cron: "0 0 5 * * SUN"
+  seoul:
+    # 서울 열린데이터광장(data.seoul.go.kr) 인증키
+    api-key: ${SEOUL_OPEN_API_KEY:}
+    base-url: http://openapi.seoul.go.kr:8088
+    notice-scan: 1000
+    rebuild-since-year: 2010
+    # 고시·공고는 매일 07:10, 정비구역 현황도 같이 갱신
+    notice-cron: "0 10 7 * * *"
   collect:
     lawd-codes: ${COLLECT_LAWD_CODES:}
     months-back: 24

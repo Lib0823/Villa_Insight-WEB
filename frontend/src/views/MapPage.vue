@@ -15,10 +15,12 @@ import type {
   ZoneGroupView,
   ZoneHit,
   ZoneLayerView,
+  ZoneNotice,
 } from '@/api/types';
 import LayerPanel from '@/components/LayerPanel.vue';
 import ListingForm from '@/components/ListingForm.vue';
 import ListingTable from '@/components/ListingTable.vue';
+import NoticeList from '@/components/NoticeList.vue';
 import RecommendationList from '@/components/RecommendationList.vue';
 import RegionMap from '@/components/RegionMap.vue';
 import RegionPanel from '@/components/RegionPanel.vue';
@@ -45,6 +47,8 @@ const selected = ref<string | null>(null);
 const detail = ref<RegionDetail | null>(null);
 const trend = ref<RegionTrend | null>(null);
 const zoneHits = ref<ZoneHit[]>([]);
+const regionNotices = ref<ZoneNotice[]>([]);
+const recentNotices = ref<ZoneNotice[]>([]);
 const listings = ref<ListingItem[]>([]);
 const watchedRegions = ref<Set<string>>(new Set());
 const tab = ref<'region' | 'rank' | 'listings'>('rank');
@@ -84,6 +88,7 @@ async function loadBase() {
       catalog.value.groups.filter((g) => g.defaultVisible).flatMap((g) => g.layers.map((l) => l.code)),
     );
     await Promise.all([loadValues(), loadZones()]);
+    recentNotices.value = await zoneApi.recentNotices(6);
     const overview = await watchApi.overview();
     watchedRegions.value = new Set(overview.regions.map((r) => r.admCd));
     listings.value = await listingApi.list({ limit: 200, sources: LISTING_SOURCES });
@@ -119,16 +124,18 @@ async function select(admCd: string) {
   tab.value = 'region';
   showForm.value = false;
   router.replace({ query: { adm: admCd } });
-  const [d, t, l, z] = await Promise.all([
+  const [d, t, l, z, n] = await Promise.all([
     regionApi.detail(admCd),
     regionApi.trend(admCd),
     listingApi.list({ admCd, limit: 100 }),
     zoneApi.inRegion(admCd),
+    zoneApi.regionNotices(admCd),
   ]);
   detail.value = d;
   trend.value = t;
   listings.value = l;
   zoneHits.value = z;
+  regionNotices.value = n;
   summary.value = await regionApi.summary('dong', admCd);
 }
 
@@ -255,13 +262,20 @@ onMounted(async () => {
             :detail="detail"
             :trend="trend"
             :zones="zoneHits"
+            :notices="regionNotices"
             :watched="watchedRegions.has(detail.region.admCd)"
             @toggle-watch="toggleWatch"
           />
-          <div v-else-if="tab === 'rank'" class="card">
-            <h3>추천 순위 {{ sggFilter ? `· ${query.split(' ')[1] ?? ''}` : '· 서울' }}</h3>
-            <div class="sample-note">가중치 없이 11개 항목 백분위를 더하고 감점을 뺀 점수 순입니다.</div>
-            <RecommendationList :items="recommendations" :selected="selected" @select="select" />
+          <div v-else-if="tab === 'rank'" class="stack">
+            <div class="card">
+              <h3>추천 순위 {{ sggFilter ? `· ${query.split(' ')[1] ?? ''}` : '· 서울' }}</h3>
+              <div class="sample-note">가중치 없이 11개 항목 백분위를 더하고 감점을 뺀 점수 순입니다.</div>
+              <RecommendationList :items="recommendations" :selected="selected" @select="select" />
+            </div>
+            <div v-if="recentNotices.length" class="card">
+              <h3>최근 서울시 고시·공고</h3>
+              <NoticeList :notices="recentNotices" compact />
+            </div>
           </div>
           <div v-else class="card">
             <div class="row" style="justify-content: space-between">

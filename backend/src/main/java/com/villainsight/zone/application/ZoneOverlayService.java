@@ -64,7 +64,7 @@ public class ZoneOverlayService {
                     SELECT json_build_object('type', 'Feature', 'id', 'zone-' || z.id,
                       'properties', json_build_object('layer', %s, 'name', z.name, 'stage', z.stage,
                         'rightsBaseDate', z.rights_base_date, 'landPermit', z.land_permit,
-                        'landPermitUntil', z.land_permit_until),
+                        'landPermitUntil', z.land_permit_until, 'approx', z.approx_geom, 'location', z.location),
                       'geometry', ST_AsGeoJSON(z.geom, 6)::json) AS f
                     FROM redevelopment_zone z
                     WHERE %s IN (%s) AND %s
@@ -119,15 +119,17 @@ public class ZoneOverlayService {
         return jdbc.query("""
                 WITH d AS (SELECT geom, ST_Area(geom::geography) AS area FROM region WHERE adm_cd = ?),
                 hits AS (
-                  SELECT %s AS layer, z.name, z.stage, z.rights_base_date::text AS rights, z.geom
+                  SELECT %s AS layer, z.name, z.stage, z.rights_base_date::text AS rights, z.approx_geom AS approx, z.geom
                   FROM redevelopment_zone z
                   UNION ALL
-                  SELECT 'LAND_PERMIT', z.name || ' 사업구역', NULL, NULL, z.geom
+                  SELECT 'LAND_PERMIT', z.name || ' 사업구역',
+                    CASE WHEN z.land_permit_until IS NULL THEN NULL ELSE '지정 ' || z.land_permit_until::text || '까지' END,
+                    NULL, z.approx_geom, z.geom
                   FROM redevelopment_zone z WHERE z.land_permit
                   UNION ALL
-                  SELECT p.layer, p.name, NULL, NULL, p.geom FROM planning_zone p
+                  SELECT p.layer, p.name, NULL, NULL, FALSE, p.geom FROM planning_zone p
                 )
-                SELECT h.layer, h.name, h.stage, h.rights,
+                SELECT h.layer, h.name, h.stage, h.rights, h.approx,
                   ST_Area(ST_Intersection(h.geom, d.geom)::geography) / nullif(d.area, 0) * 100 AS share
                 FROM hits h, d
                 WHERE h.geom && d.geom AND ST_Intersects(h.geom, d.geom)
@@ -135,7 +137,7 @@ public class ZoneOverlayService {
                     ZoneLayer layer = ZoneLayer.parse(rs.getString("layer")).orElse(ZoneLayer.OTHER_ZONING);
                     return new ZoneHit(layer.name(), layer.label(), layer.group().label(), layer.color(),
                             rs.getString("name"), layer.meaning(), rs.getString("stage"), rs.getString("rights"),
-                            Math.round(rs.getDouble("share") * 10) / 10.0);
+                            Math.round(rs.getDouble("share") * 10) / 10.0, rs.getBoolean("approx"));
                 }, admCd).stream()
                 .filter(h -> h.sharePercent() >= 0.5)
                 .sorted((a, b) -> Double.compare(b.sharePercent(), a.sharePercent()))

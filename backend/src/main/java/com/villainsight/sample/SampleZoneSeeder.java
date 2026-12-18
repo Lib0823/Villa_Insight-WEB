@@ -31,7 +31,8 @@ public class SampleZoneSeeder {
     private final AppProperties properties;
 
     public boolean isSeeded() {
-        Integer n = jdbc.queryForObject("SELECT count(*) FROM planning_zone WHERE source = 'SAMPLE'", Integer.class);
+        Integer n = jdbc.queryForObject("SELECT (SELECT count(*) FROM planning_zone WHERE source = 'SAMPLE') "
+                + "* (SELECT count(*) FROM zone_notice WHERE source = 'SAMPLE')", Integer.class);
         return n != null && n > 0;
     }
 
@@ -48,7 +49,8 @@ public class SampleZoneSeeder {
         n += seedCircles(ZoneLayer.DISASTER_RISK, "disaster", 3, 120, 120, "재해위험지구");
         n += seedGreenbelt();
         markLandPermits();
-        log.info("샘플 규제·지정 구역 {}건", n);
+        n += seedNotices();
+        log.info("샘플 규제·지정 구역·고시 {}건", n);
         return n;
     }
 
@@ -135,6 +137,41 @@ public class SampleZoneSeeder {
                     OR (zone_type = '재개발' AND stage IN ('정비구역지정', '추진위원회'))
                     THEN DATE '2027-08-30' END
                 """);
+    }
+
+    /**
+     * 샘플 고시: 구역마다 지정 고시 하나, 기준일이 있는 구역은 권리산정기준일 고시, 허가구역은 지정 공고 하나.
+     * 제목에 [샘플] 을 붙이고 링크는 비워 둔다.
+     */
+    private int seedNotices() {
+        jdbc.update("DELETE FROM zone_notice WHERE source = 'SAMPLE'");
+        int n = jdbc.update("""
+                INSERT INTO zone_notice (source, external_id, category, title, summary, organ, published_on, zone_ids)
+                SELECT 'SAMPLE', 'designation-' || z.id, 'ZONE_DESIGNATION',
+                  '[샘플] ' || z.name || ' 정비구역 지정 및 정비계획 결정 고시',
+                  '샘플 데이터입니다. ' || z.name || '(' || z.zone_type || ')의 정비구역 지정 고시 예시입니다.',
+                  '서울특별시', CURRENT_DATE - (abs(hashtext(z.name)) % 700), ARRAY[z.id]
+                FROM redevelopment_zone z
+                """);
+        n += jdbc.update("""
+                INSERT INTO zone_notice (source, external_id, category, title, summary, organ, published_on,
+                  base_date, zone_ids)
+                SELECT 'SAMPLE', 'rights-' || z.id, 'RIGHTS_BASE_DATE', '[샘플] ' || z.name || ' 권리산정기준일 고시',
+                  '샘플 데이터입니다. 이 날 이후 쪼갠 지분은 분양권이 나오지 않을 수 있습니다.',
+                  '서울특별시', z.rights_base_date, z.rights_base_date, ARRAY[z.id]
+                FROM redevelopment_zone z WHERE z.rights_base_date IS NOT NULL
+                """);
+        n += jdbc.update("""
+                INSERT INTO zone_notice (source, external_id, category, title, summary, organ, published_on,
+                  effective_from, effective_until, zone_ids)
+                SELECT 'SAMPLE', 'land-permit', 'LAND_PERMIT',
+                  '[샘플] 신속통합기획·모아타운 사업구역 토지거래허가구역 지정 공고',
+                  '샘플 데이터입니다. 지정기간 2026.8.31 ~ 2027.8.30. 주거용은 실거주 목적만 허가됩니다.',
+                  '서울특별시', DATE '2026-08-25', DATE '2026-08-31', DATE '2027-08-30', array_agg(z.id)
+                FROM redevelopment_zone z WHERE z.land_permit
+                HAVING count(*) > 0
+                """);
+        return n;
     }
 
     private Object[] sidoCodes() {

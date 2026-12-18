@@ -93,6 +93,7 @@ function zoneTooltip(p: ZoneFeatureProps): string {
   if (p.stage) lines.push(`단계: ${p.stage}`);
   if (p.rightsBaseDate) lines.push(`권리산정기준일: <b>${p.rightsBaseDate}</b>`);
   if (p.landPermit) lines.push(`<span class="tip-warn">토지거래허가구역${p.landPermitUntil ? ` (~${p.landPermitUntil})` : ''}</span>`);
+  if (p.approx) lines.push(`<span class="tip-muted">위치 근사: ${p.location ?? '대표 지번'} 기준 원 (실제 경계 아님)</span>`);
   if (p.households) {
     const ym = p.moveInYm ? `${p.moveInYm.slice(0, 4)}.${p.moveInYm.slice(4)}` : '-';
     lines.push(`${formatNumber(p.households)}세대 · ${ym} 입주`);
