@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 
@@ -24,10 +25,23 @@ public class FrontendConfig implements WebMvcConfigurer {
 
     private final AppProperties properties;
 
+    /** 첫 화면("/")은 리소스 경로 해석을 거치지 않아 따로 index.html 로 넘긴다. */
+    @Override
+    public void addViewControllers(ViewControllerRegistry registry) {
+        if (distDir() != null) {
+            registry.addViewController("/").setViewName("forward:/index.html");
+        }
+    }
+
+    private Path distDir() {
+        Path dist = Path.of(properties.web().frontendDist()).toAbsolutePath().normalize();
+        return Files.isRegularFile(dist.resolve("index.html")) ? dist : null;
+    }
+
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        Path dist = Path.of(properties.web().frontendDist()).toAbsolutePath().normalize();
-        if (!Files.isRegularFile(dist.resolve("index.html"))) {
+        Path dist = distDir();
+        if (dist == null) {
             return;
         }
         log.info("화면 파일 제공: {}", dist);
