@@ -1,0 +1,97 @@
+# Villa Insight
+
+빌라(연립·다세대) 매수 판단을 돕는 투자 대시보드입니다. 행정동 단위 점수 지도, 매물 분석(점수·리스크·6년 보유 시뮬레이션), 내 조건 기반 세금·대출·규제 안내, 관심 목록과 알림을 제공합니다.
+
+API 키 없이도 **샘플 모드**로 모든 화면이 동작합니다. 키를 넣고 `APP_DATA_MODE=live` 로 바꾸면 국토부 실거래가 등 공공 API에서 데이터를 수집합니다.
+
+## 구성
+
+| 영역 | 기술 |
+|------|------|
+| Backend | Java 21, Spring Boot 4, JPA(Hibernate 7), Flyway, SpringDoc |
+| Frontend | Vue 3 (Composition API, TS), Vite, Pinia, Leaflet(OSM), Chart.js |
+| DB/검색/캐시 | PostgreSQL 16 + PostGIS, Elasticsearch 8 (nori), Redis 7 |
+| 인프라 | Docker Compose (Colima 에서 확인) |
+
+```
+backend/   Spring Boot API + 수집 배치
+  common/    설정, 공통 유틸, 예외 처리
+  region/    행정동 경계·주소 해석
+  trade/     실거래 수집(국토부 API, 중복 제거 키) · 적재
+  ingest/    수집 실행 기록, 스케줄러, 부트스트랩, 관리 API
+  sample/    키 없이 쓰는 결정적 샘플 데이터 생성기
+  score/     동 점수(11개 항목 백분위 합산 − 감점), 지도 API
+  listing/   매물, 외부 매물 소스(온비드·LH), 분석(점수·리스크·판정·시뮬레이션)
+  rule/      내 조건 프로필, 취득세·대출 계산, 규정 DSL, 규제지역
+  search/    규정 전문 검색(ES nori, 실패 시 DB 검색)
+  watch/     관심 목록, 저장 검색, 알림
+frontend/  Vue 3 화면 (지도 / 매물 분석 / 관심·알림 / 규제)
+infra/     Elasticsearch(nori 플러그인) 이미지
+scripts/   행정동 경계 파일 내려받기
+```
+
+## 실행 방법
+
+필요한 것: Docker(Colima 또는 Docker Desktop), Java 21, Node.js 20+.
+
+```bash
+# 1. 환경 변수 (기본값으로 샘플 모드)
+cp .env.example .env
+
+# 2. 인프라
+colima start            # Colima 사용 시
+docker compose up -d
+
+# 3. 행정동 경계 파일 (약 35MB, 커밋하지 않음)
+./scripts/download-boundaries.sh
+
+# 4. 백엔드 (http://localhost:8080, Swagger: /swagger-ui.html)
+cd backend && ./gradlew bootRun
+
+# 5. 프론트엔드 (http://localhost:5173)
+cd frontend && npm install && npm run dev
+```
+
+백엔드가 처음 뜨면 경계 적재 → 샘플(또는 실데이터) 수집 → 동 점수 계산이 백그라운드로 돌아갑니다. 진행 상황은 화면 상단 상태 표시나 `GET /api/admin/status` 로 볼 수 있습니다. 샘플 모드 첫 적재는 약 1분 걸립니다.
+
+### 테스트
+
+```bash
+cd backend && ./gradlew test
+cd frontend && npm test && npm run build
+```
+
+### DB 초기화
+
+```bash
+docker compose down -v && docker compose up -d
+```
+
+## 데이터 모드와 API 키
+
+| 변수 | 용도 |
+|------|------|
+| `APP_DATA_MODE` | `sample`(기본) 또는 `live` |
+| `DATA_GO_KR_SERVICE_KEY` | 공공데이터포털 인증키(Decoding 키). 국토부 실거래가, 온비드, LH |
+| `KAKAO_REST_API_KEY` | 주소 → 좌표 (선택) |
+| `COLLECT_LAWD_CODES` | 수집할 시군구 코드(5자리, 쉼표 구분). 비우면 서울 25개 구 |
+
+공공데이터포털에서 활용 신청이 필요한 API:
+
+- 국토교통부 연립다세대 매매 / 전월세 실거래가
+- 국토교통부 아파트 매매 실거래가
+- 국토교통부 오피스텔 매매 / 전월세 실거래가
+- (선택) 온비드 공매물건, LH 분양임대 공고
+
+수집 주기: 매일 04:30 최근 3개월 재수집(첫 실행은 24개월), 매시 5분 외부 매물 동기화, 매일 06:00 점수 재계산.
+
+### 실키 적용 시 확인할 것
+
+- 국토부 실거래 API는 공식 응답 필드명 기준으로 구현했고 XML 파싱 단위 테스트가 있습니다. 실제 키로 한 번 수집해 `GET /api/admin/runs` 의 결과를 확인하세요.
+- 온비드·LH 어댑터는 응답 필드명을 문서 기준으로 추정해 작성했습니다. 실키로 응답을 받아 필드명을 맞춰야 할 수 있습니다.
+- 실거래의 법정동 → 행정동 매핑은 법정동명 일치로 근사합니다. 한 법정동이 여러 행정동에 걸친 곳은 대표 행정동 하나로 묶입니다.
+- 규제지역·세율·대출 규정은 2026-06-01 기준 시드 데이터입니다. 규제 화면의 "재확인 필요" 표시를 보고 갱신하세요.
+
+## 주의
+
+이 서비스의 점수와 세금·대출 계산은 참고용이며 법률·세무·투자 자문이 아닙니다.
