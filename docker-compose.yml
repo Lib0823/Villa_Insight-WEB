@@ -1,0 +1,50 @@
+name: villa-insight
+
+services:
+  postgres:
+    # 공식 postgis/postgis 이미지는 arm64를 제공하지 않아 멀티아키 미러를 사용
+    image: imresamu/postgis:16-3.5
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-villa}
+      POSTGRES_USER: ${POSTGRES_USER:-villa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-villa}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  elasticsearch:
+    build: ./infra/elasticsearch
+    image: villa-insight/elasticsearch:8.19.9-nori
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "${ES_PORT:-9200}:9200"
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  esdata:

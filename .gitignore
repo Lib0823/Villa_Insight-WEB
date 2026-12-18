@@ -1,0 +1,26 @@
+# 환경 변수
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# 의존성
+node_modules/
+venv/
+.gradle/
+build/
+target/
+dist/
+
+# 로그/캐시
+*.log
+.cache/
+__pycache__/
+
+# 내려받은 대용량 데이터
+data/raw/
