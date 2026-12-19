@@ -53,6 +53,10 @@ app:
     page-size: 1000
   kakao:
     rest-api-key: ${KAKAO_REST_API_KEY:}
+  naver:
+    client-id: ${NAVER_CLIENT_ID:}
+    client-secret: ${NAVER_CLIENT_SECRET:}
+    daily-limit: ${NAVER_DAILY_LIMIT:1000}
   vworld:
     api-key: ${VWORLD_API_KEY:}
     domain: ${VWORLD_DOMAIN:http://localhost:5173}

@@ -37,6 +37,11 @@ public class IngestScheduler {
         } catch (RuntimeException e) {
             log.error("서울시 정비구역·고시 수집 실패", e);
         }
+        try {
+            pipeline.collectNews();
+        } catch (RuntimeException e) {
+            log.error("재개발 소식 수집 실패", e);
+        }
     }
 
     @Scheduled(cron = "${app.vworld.zone-cron}")

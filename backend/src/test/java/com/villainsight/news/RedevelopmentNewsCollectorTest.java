@@ -1,0 +1,44 @@
+package com.villainsight.news;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+class RedevelopmentNewsCollectorTest {
+
+    private final JsonMapper mapper = JsonMapper.builder().build();
+
+    private String item(String title, String desc, OffsetDateTime when) {
+        String pub = when.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss Z", Locale.ENGLISH));
+        return """
+                {"title":"%s","originallink":"https://news.example/1","link":"https://n.news.naver.com/1",
+                 "description":"%s","pubDate":"%s"}""".formatted(title, desc, pub);
+    }
+
+    @Test
+    void 동_이름과_정비사업_단어가_있는_최근_기사만_남긴다() {
+        var ok = RedevelopmentNewsCollector.toNews(mapper.readTree(item("<b>인헌동</b> 재개발 동의서 징구 시작",
+                "주민 동의율 30% 돌파", OffsetDateTime.now().minusDays(3))), "인헌동");
+        assertThat(ok).isPresent();
+        assertThat(ok.get().title()).isEqualTo("인헌동 재개발 동의서 징구 시작");
+        assertThat(ok.get().stage()).isEqualTo("주민 동의");
+        assertThat(ok.get().link()).isEqualTo("https://news.example/1");
+
+        assertThat(RedevelopmentNewsCollector.toNews(mapper.readTree(item("봉천동 재개발", "",
+                OffsetDateTime.now())), "인헌동")).isEmpty();
+        assertThat(RedevelopmentNewsCollector.toNews(mapper.readTree(item("인헌동 맛집", "카페",
+                OffsetDateTime.now())), "인헌동")).isEmpty();
+        assertThat(RedevelopmentNewsCollector.toNews(mapper.readTree(item("인헌동 재개발", "",
+                OffsetDateTime.now().minusYears(2))), "인헌동")).isEmpty();
+    }
+
+    @Test
+    void 숫자_동은_숫자_앞까지_본다() {
+        assertThat(RedevelopmentNewsCollector.toNews(mapper.readTree(item("신림동 모아타운 후보지 선정", "",
+                OffsetDateTime.now())), "신림1동")).isPresent();
+    }
+}

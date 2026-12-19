@@ -75,6 +75,12 @@ public class AdminController {
         return pipeline.locateParcels();
     }
 
+    @Operation(summary = "동별 재개발 추진 소식 수집 (네이버 뉴스, 하루 상한 NAVER_DAILY_LIMIT)")
+    @PostMapping("/ingest/news")
+    public IngestResult news() {
+        return pipeline.collectNews();
+    }
+
     @Operation(summary = "신규 공급(주택인허가) 다시 수집 (live, 건축HUB 주택인허가 API + KAKAO_REST_API_KEY)")
     @PostMapping("/ingest/supply")
     public IngestResult supply() {
