@@ -41,4 +41,12 @@ class RedevelopmentNewsCollectorTest {
         assertThat(RedevelopmentNewsCollector.toNews(mapper.readTree(item("신림동 모아타운 후보지 선정", "",
                 OffsetDateTime.now())), "신림1동")).isPresent();
     }
+
+    @Test
+    void 구역_번호가_붙은_이름도_그_동으로_본다() {
+        assertThat(RedevelopmentNewsCollector.toNews(mapper.readTree(item("광진구 자양7구역 최고 45층 재건축", "",
+                OffsetDateTime.now())), "자양4동")).isPresent();
+        assertThat(RedevelopmentNewsCollector.toNews(mapper.readTree(item("압구정3·목동8단지 재건축 탄력", "",
+                OffsetDateTime.now())), "목1동")).isPresent();
+    }
 }
