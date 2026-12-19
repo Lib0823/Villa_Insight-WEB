@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatManwon, formatPercent, formatRatio, scoreColor, timeAgo } from './format';
+import { formatDate, formatManwon, formatPercent, formatRatio, scoreColor, escapeHtml, timeAgo } from './format';
 
 describe('formatManwon', () => {
   it('formats 억 and 만 units', () => {
@@ -35,5 +35,12 @@ describe('timeAgo', () => {
     expect(timeAgo('2026-12-19T11:20:00+09:00', now)).toBe('40분 전');
     expect(timeAgo('2026-12-18T11:00:00+09:00', now)).toBe('어제');
     expect(timeAgo('2026-12-01T12:00:00+09:00', now)).toBe('12월 1일');
+  });
+});
+
+describe('escapeHtml', () => {
+  it('툴팁에 넣는 값의 태그를 글자로 바꾼다', () => {
+    expect(escapeHtml('<img src=x onerror=alert(1)>')).toBe('&lt;img src=x onerror=alert(1)&gt;');
+    expect(escapeHtml(null)).toBe('');
   });
 });

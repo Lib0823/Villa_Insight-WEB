@@ -59,3 +59,13 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   if (days < 7) return `${days}일 전`;
   return `${then.getMonth() + 1}월 ${then.getDate()}일`;
 }
+
+/** 문자열을 HTML 로 넣을 때(지도 툴팁 등) 태그로 해석되지 않게 바꾼다. */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}

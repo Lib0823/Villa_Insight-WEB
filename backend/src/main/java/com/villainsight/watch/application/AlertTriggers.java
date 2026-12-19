@@ -99,11 +99,14 @@ public class AlertTriggers {
         checkRules();
     }
 
-    /** 재확인이 필요한 규정을 한 건의 알림으로 묶는다(하루에 한 번). */
+    /**
+     * 재확인이 필요한 규정을 한 건의 알림으로 묶는다. 같은 알림을 아직 읽지 않았으면 다시 만들지 않는다
+     * (예전에는 날짜가 바뀔 때마다 같은 내용의 알림이 쌓였다).
+     */
     void checkRules() {
         LocalDate today = LocalDate.now();
         List<Rule> stale = ruleRepository.findAll().stream().filter(r -> r.needsRecheck(today)).toList();
-        if (stale.isEmpty()) {
+        if (stale.isEmpty() || alertService.hasUnread(Alert.Type.RULE_RECHECK)) {
             return;
         }
         String titles = stale.stream().limit(3).map(Rule::getTitle).reduce((a, b) -> a + ", " + b).orElse("");

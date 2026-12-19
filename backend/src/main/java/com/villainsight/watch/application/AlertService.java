@@ -24,6 +24,11 @@ public class AlertService {
     }
 
     @Transactional(readOnly = true)
+    /** 같은 종류의 읽지 않은 알림이 이미 있는가. */
+    public boolean hasUnread(Alert.Type type) {
+        return repository.existsByAlertTypeAndReadFalse(type);
+    }
+
     public List<Alert> recent() {
         return repository.findTop100ByOrderByCreatedAtDesc();
     }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { isMobile } from '@/utils/viewport';
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import type { ZoneCatalog, ZoneGroupView, ZoneLayerView } from '@/api/types';
 import { LISTING_COLOR } from '@/utils/mapPalette';
 
@@ -17,8 +17,14 @@ const emit = defineEmits<{
   'update:showListings': [value: boolean];
 }>();
 
-// 휴대폰에서는 지도를 가리지 않게 접은 채로 시작한다.
+/** 지도 칸이 이보다 좁으면(휴대폰, 채팅을 펼친 좁은 PC) 지도를 가리지 않게 접은 채로 시작한다. */
+const NARROW_MAP = 620;
+const panelEl = ref<HTMLElement>();
 const open = ref(!isMobile());
+onMounted(() => {
+  const mapWidth = panelEl.value?.parentElement?.clientWidth ?? 0;
+  if (mapWidth > 0 && mapWidth < NARROW_MAP) open.value = false;
+});
 const expanded = ref<Set<string>>(new Set());
 
 function groupState(g: ZoneGroupView): 'on' | 'off' | 'partial' {
@@ -45,7 +51,7 @@ function swatchStyle(l: ZoneLayerView) {
 </script>
 
 <template>
-  <div class="layer-panel" :class="{ closed: !open }">
+  <div ref="panelEl" class="layer-panel" :class="{ closed: !open }">
     <button class="head" @click="open = !open">
       <span>지도 레이어</span>
       <span v-if="catalog?.sample" class="sample" title="샘플 데이터: 실제 구역과 다릅니다">샘플</span>

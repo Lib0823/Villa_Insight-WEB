@@ -2,7 +2,7 @@
 import L from 'leaflet';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import type { ListingItem, MapValues, ZoneFeatureProps, ZoneLayerView } from '@/api/types';
-import { formatManwon, formatNumber } from '@/utils/format';
+import { escapeHtml, formatManwon, formatNumber } from '@/utils/format';
 import { LISTING_COLOR, scoreTint } from '@/utils/mapPalette';
 
 /**
@@ -73,7 +73,7 @@ function regionTooltip(feature: GeoJSON.Feature): string {
   const p = feature.properties as { admCd: string; sggNm: string; admNm: string };
   const v = props.values?.values[p.admCd];
   const rank = props.ranks.find((r) => r.admCd === p.admCd);
-  const lines = [`<b>${p.sggNm} ${p.admNm}</b>`];
+  const lines = [`<b>${escapeHtml(p.sggNm)} ${escapeHtml(p.admNm)}</b>`];
   if (rank) lines.push(`<span class="tip-rank">추천 ${rank.rank}위</span>`);
   if (props.values) {
     const value = !v
@@ -81,24 +81,24 @@ function regionTooltip(feature: GeoJSON.Feature): string {
       : props.values.layer === 'TOTAL'
         ? `${formatNumber(v.score)}점`
         : `${formatNumber(v.raw, 2)}${props.values.unit} · ${formatNumber(v.score)}점`;
-    lines.push(`${props.values.label}: ${value}`);
+    lines.push(`${escapeHtml(props.values.label)}: ${value}`);
   }
-  return lines.join('<br/>');
+  return `<div class="tip">${lines.join('<br/>')}</div>`;
 }
 
 function zoneTooltip(p: ZoneFeatureProps): string {
   const layer = props.zoneLayers[p.layer];
-  const head = `<span class="tip-dot" style="background:${layer?.color ?? '#888'}"></span><b>${layer?.label ?? p.layer}</b>`;
-  const lines = [head, p.name];
-  if (p.stage) lines.push(`단계: ${p.stage}`);
-  if (p.rightsBaseDate) lines.push(`권리산정기준일: <b>${p.rightsBaseDate}</b>`);
-  if (p.landPermit) lines.push(`<span class="tip-warn">토지거래허가구역${p.landPermitUntil ? ` (~${p.landPermitUntil})` : ''}</span>`);
-  if (p.approx) lines.push(`<span class="tip-muted">위치 근사: ${p.location ?? '대표 지번'} 기준 원 (실제 경계 아님)</span>`);
+  const head = `<span class="tip-dot" style="background:${escapeHtml(layer?.color ?? '#888')}"></span><b>${escapeHtml(layer?.label ?? p.layer)}</b>`;
+  const lines = [head, escapeHtml(p.name)];
+  if (p.stage) lines.push(`단계: ${escapeHtml(p.stage)}`);
+  if (p.rightsBaseDate) lines.push(`권리산정기준일: <b>${escapeHtml(p.rightsBaseDate)}</b>`);
+  if (p.landPermit) lines.push(`<span class="tip-warn">토지거래허가구역${p.landPermitUntil ? ` (~${escapeHtml(p.landPermitUntil)})` : ''}</span>`);
+  if (p.approx) lines.push(`<span class="tip-muted">위치 근사: ${escapeHtml(p.location ?? '대표 지번')} 기준 원 (실제 경계 아님)</span>`);
   if (p.households) {
     const ym = p.moveInYm ? `${p.moveInYm.slice(0, 4)}.${p.moveInYm.slice(4)}` : '-';
     lines.push(`${formatNumber(p.households)}세대 · ${ym} 입주`);
   }
-  if (layer) lines.push(`<span class="tip-muted">${layer.meaning}</span>`);
+  if (layer) lines.push(`<span class="tip-muted">${escapeHtml(layer.meaning)}</span>`);
   return `<div class="tip">${lines.join('<br/>')}</div>`;
 }
 
@@ -198,7 +198,7 @@ function renderMarkers() {
         fillColor: LISTING_COLOR,
         fillOpacity: 0.9,
       });
-      m.bindTooltip(`${l.title}<br/>${formatManwon(l.askingPrice)}`);
+      m.bindTooltip(`<div class="tip"><b>${escapeHtml(l.title)}</b><br/>${formatManwon(l.askingPrice)}</div>`);
       m.on('click', () => emit('openListing', l.id));
       markers!.addLayer(m);
     });
@@ -309,9 +309,15 @@ defineExpose({ flyToSelected });
   background: #b8733d;
 }
 
+/* Leaflet 툴팁 상자는 절대 위치라 지도 가장자리에서 남은 폭만큼 줄어든다.
+   내용 폭(max-content)을 기본으로 두고 너무 길면 280px 에서 줄바꿈한다. */
 .map :deep(.tip) {
-  max-width: 260px;
+  width: max-content;
+  min-width: 140px;
+  max-width: 280px;
   white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   line-height: 1.45;
 }
 

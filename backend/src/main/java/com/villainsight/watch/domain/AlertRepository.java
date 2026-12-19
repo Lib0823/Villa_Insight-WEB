@@ -11,6 +11,8 @@ public interface AlertRepository extends JpaRepository<Alert, Long> {
 
     long countByReadFalse();
 
+    boolean existsByAlertTypeAndReadFalse(Alert.Type alertType);
+
     @Modifying
     @Query("update Alert a set a.read = true where a.read = false")
     int markAllRead();
