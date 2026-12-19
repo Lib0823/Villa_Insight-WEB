@@ -6,6 +6,7 @@ import com.villainsight.chat.agent.ChatRequest;
 import com.villainsight.chat.agent.ChatResult;
 import com.villainsight.chat.agent.RunHandle;
 import com.villainsight.chat.api.ChatDtos.ChatMessageView;
+import com.villainsight.chat.api.ChatDtos.ChatSessionSummary;
 import com.villainsight.chat.api.ChatDtos.ChatSessionView;
 import com.villainsight.chat.api.ChatDtos.ChatStatus;
 import com.villainsight.chat.mcp.VillaTools;
@@ -76,9 +77,18 @@ public class ChatService {
         return new ChatSessionView(id.toString(), null, List.of());
     }
 
-    public List<ChatSessionView> recent() {
-        return jdbc.query("SELECT id, title FROM chat_session ORDER BY updated_at DESC LIMIT 20",
-                (rs, i) -> new ChatSessionView(rs.getString(1), rs.getString(2), List.of()));
+    /** 메시지가 있는 대화만, 최근 순. */
+    public List<ChatSessionSummary> recent() {
+        return jdbc.query("""
+                SELECT s.id, s.title, s.updated_at,
+                       (SELECT COUNT(*) FROM chat_message m WHERE m.session_id = s.id) AS cnt,
+                       (SELECT LEFT(m.content, 120) FROM chat_message m WHERE m.session_id = s.id
+                        ORDER BY m.id DESC LIMIT 1) AS preview
+                FROM chat_session s
+                WHERE EXISTS (SELECT 1 FROM chat_message m WHERE m.session_id = s.id)
+                ORDER BY s.updated_at DESC LIMIT 50""",
+                (rs, i) -> new ChatSessionSummary(rs.getString("id"), rs.getString("title"), rs.getString("preview"),
+                        rs.getInt("cnt"), rs.getObject("updated_at", java.time.OffsetDateTime.class).toString()));
     }
 
     public ChatSessionView get(UUID id) {

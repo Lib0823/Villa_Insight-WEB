@@ -3,6 +3,7 @@ package com.villainsight.chat.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.villainsight.chat.data.ServiceDataQuery;
 import com.villainsight.listing.api.ListingController;
 import com.villainsight.rule.api.RegulationController;
 import com.villainsight.score.api.RegionController;
@@ -17,7 +18,8 @@ class McpEndpointTest {
 
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final VillaTools tools = new VillaTools(mapper, mock(RegionController.class), mock(ZoneController.class),
-            mock(ListingController.class), mock(WatchController.class), mock(RegulationController.class));
+            mock(ListingController.class), mock(WatchController.class), mock(RegulationController.class),
+            mock(ServiceDataQuery.class));
     private final McpEndpoint endpoint = new McpEndpoint(tools, mapper, 8080);
 
     @Test

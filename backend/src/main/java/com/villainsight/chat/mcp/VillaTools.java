@@ -1,6 +1,7 @@
 package com.villainsight.chat.mcp;
 
 import com.villainsight.chat.application.ServiceGuide;
+import com.villainsight.chat.data.ServiceDataQuery;
 import com.villainsight.listing.api.ListingController;
 import com.villainsight.rule.api.RegulationController;
 import com.villainsight.score.api.RegionController;
@@ -29,8 +30,37 @@ public class VillaTools {
     private final JsonMapper mapper;
 
     public VillaTools(JsonMapper mapper, RegionController regions, ZoneController zones, ListingController listings,
-            WatchController watch, RegulationController regulations) {
+            WatchController watch, RegulationController regulations, ServiceDataQuery data) {
         this.mapper = mapper;
+        // 전체 데이터 훑기: 동 하나가 아니라 서울 전체를 거르고, 모으고, 찾는다.
+        add("get_data_overview", "서비스에 어떤 데이터가 얼마나 있는지(데이터 모드, 동·실거래·구역·고시·매물·규정 수, 기준일, 마지막 수집). "
+                + "전체 데이터에 대한 질문이나 데이터가 최신인지 물을 때 먼저 쓴다.",
+                schema(Map.of(), List.of()), a -> data.overview());
+        add("query_regions", "서울 전체 행정동을 조건으로 거르고 정렬한다. 예: 월세수익률 높은 동, 공시가 배수 1.3 이하이면서 감점 없는 동, "
+                + "강서구에서 입지 점수 높은 동. 필드: " + String.join(", ", ServiceDataQuery.regionFields())
+                + " (항목 이름은 원값, _score 는 0~100 백분위. median_price 는 만원).",
+                schema(Map.of(
+                        "district", str("구 이름 또는 구 코드(생략하면 서울 전체)"),
+                        "sortBy", str("정렬 필드, 기본 total"),
+                        "ascending", bool("오름차순이면 true, 기본 false(높은 순)"),
+                        "filters", filterSchema(),
+                        "excludePenalized", bool("감점 받은 동 빼기"),
+                        "limit", num("개수, 기본 20, 최대 50")), List.of()),
+                a -> data.queryRegions(optText(a, "district"), optText(a, "sortBy"), a.path("ascending").asBoolean(false),
+                        filters(a.path("filters")), a.path("excludePenalized").asBoolean(false), (int) number(a, "limit", 20)));
+        add("district_stats", "구별 집계: 동 수, 평균·최고 점수, 서울 상위 100위 안 동 수, 감점 동 수, 평균 중위가·공시가 배수, "
+                + "정비구역·매물 수, 조정대상·투기과열·토지거래허가 여부.",
+                schema(Map.of("sortBy", str("avg_total | median_price | top100 | zones | listings")), List.of()),
+                a -> data.districtStats(optText(a, "sortBy")));
+        add("search_all", "키워드로 서비스 전체를 찾는다: 고시·공고(notices), 정비구역(zones), 매물(listings), 세금·규제 규정(rules), "
+                + "지역 이름(regions). 띄어쓰기로 나눈 단어가 모두 들어간 것만 나온다. 예: '신림 토지거래허가', '권리산정기준일 봉천'.",
+                schema(Map.of("query", str("검색어"), "kinds", arr("찾을 종류(비우면 전부): notices, zones, listings, rules, regions"),
+                        "limit", num("종류별 개수, 기본 10")), List.of("query")),
+                a -> {
+                    List<String> kinds = new ArrayList<>();
+                    a.path("kinds").forEach(k -> kinds.add(k.asString()));
+                    return data.search(text(a, "query"), kinds, (int) number(a, "limit", 10));
+                });
         add("search_regions", "지역 이름(구·동)으로 행정동을 찾는다. 행정동 코드(admCd)를 모를 때 먼저 쓴다.",
                 schema(Map.of("q", str("검색어. 예: 관악구, 인헌동")), List.of("q")),
                 a -> regions.search(text(a, "q"), 10));
@@ -129,6 +159,36 @@ public class VillaTools {
         n.put("type", "number");
         n.put("description", description);
         return n;
+    }
+
+    private ObjectNode bool(String description) {
+        ObjectNode n = mapper.createObjectNode();
+        n.put("type", "boolean");
+        n.put("description", description);
+        return n;
+    }
+
+    /** {"필드": {"min": 1, "max": 2}} */
+    private ObjectNode filterSchema() {
+        ObjectNode n = mapper.createObjectNode();
+        n.put("type", "object");
+        n.put("description", "필드별 범위. 예: {\"PUBLIC_PRICE_RATIO\": {\"max\": 1.3}, \"total\": {\"min\": 600}}");
+        ObjectNode range = n.putObject("additionalProperties");
+        range.put("type", "object");
+        ObjectNode props = range.putObject("properties");
+        props.putObject("min").put("type", "number");
+        props.putObject("max").put("type", "number");
+        return n;
+    }
+
+    private static Map<String, Double[]> filters(JsonNode node) {
+        Map<String, Double[]> out = new LinkedHashMap<>();
+        if (node.isObject()) {
+            node.properties().forEach(e -> out.put(e.getKey(), new Double[] {
+                    e.getValue().path("min").isNumber() ? e.getValue().path("min").asDouble() : null,
+                    e.getValue().path("max").isNumber() ? e.getValue().path("max").asDouble() : null}));
+        }
+        return out;
     }
 
     private ObjectNode arr(String description) {

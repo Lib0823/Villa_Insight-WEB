@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatManwon, formatPercent, formatRatio, scoreColor } from './format';
+import { formatDate, formatManwon, formatPercent, formatRatio, scoreColor, timeAgo } from './format';
 
 describe('formatManwon', () => {
   it('formats 억 and 만 units', () => {
@@ -25,5 +25,15 @@ describe('other formatters', () => {
   it('maps score ratio to the red-green scale', () => {
     expect(scoreColor(0)).not.toBe(scoreColor(1));
     expect(scoreColor(-1)).toBe(scoreColor(0));
+  });
+});
+
+describe('timeAgo', () => {
+  const now = new Date('2026-12-19T12:00:00+09:00');
+  it('가까운 시간은 상대 표현, 일주일 넘으면 날짜', () => {
+    expect(timeAgo('2026-12-19T11:59:30+09:00', now)).toBe('방금');
+    expect(timeAgo('2026-12-19T11:20:00+09:00', now)).toBe('40분 전');
+    expect(timeAgo('2026-12-18T11:00:00+09:00', now)).toBe('어제');
+    expect(timeAgo('2026-12-01T12:00:00+09:00', now)).toBe('12월 1일');
   });
 });

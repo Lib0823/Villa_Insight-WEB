@@ -46,3 +46,16 @@ export function scoreColor(ratio: number): string {
   const c = stops[i].map((s, k) => Math.round(s + (stops[i + 1][k] - s) * t));
   return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 }
+
+/** "방금", "5분 전", "3시간 전", "어제", "4일 전", 그 이전은 날짜. */
+export function timeAgo(iso: string, now: Date = new Date()): string {
+  const then = new Date(iso);
+  const sec = Math.max(0, (now.getTime() - then.getTime()) / 1000);
+  if (sec < 60) return '방금';
+  if (sec < 3600) return `${Math.floor(sec / 60)}분 전`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}시간 전`;
+  const days = Math.floor(sec / 86400);
+  if (days === 1) return '어제';
+  if (days < 7) return `${days}일 전`;
+  return `${then.getMonth() + 1}월 ${then.getDate()}일`;
+}
