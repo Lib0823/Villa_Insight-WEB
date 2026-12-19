@@ -42,6 +42,10 @@ public record AppProperties(
     }
 
     public record Kakao(String restApiKey) {
+
+        public boolean hasKey() {
+            return restApiKey != null && !restApiKey.isBlank();
+        }
     }
 
     /** 브이월드 2D 데이터 API (용도지역·지구 등 구역 경계). domain 은 키 발급 때 등록한 URL. */

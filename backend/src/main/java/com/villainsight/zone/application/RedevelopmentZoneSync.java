@@ -1,7 +1,7 @@
 package com.villainsight.zone.application;
 
 import com.villainsight.ingest.IngestResult;
-import com.villainsight.zone.infra.VworldGeocoder;
+import com.villainsight.zone.infra.ZoneGeocoder;
 import com.villainsight.zone.source.ZoneDraft;
 import com.villainsight.zone.source.ZoneSourceAdapter;
 import java.time.OffsetDateTime;
@@ -31,7 +31,7 @@ public class RedevelopmentZoneSync {
     static final double MIN_RADIUS_M = 50;
     static final double MAX_RADIUS_M = 700;
 
-    private final VworldGeocoder geocoder;
+    private final ZoneGeocoder geocoder;
     private final JdbcTemplate jdbc;
 
     @Transactional
