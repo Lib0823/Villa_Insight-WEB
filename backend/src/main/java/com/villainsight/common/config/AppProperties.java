@@ -102,7 +102,8 @@ public record AppProperties(
         }
     }
 
-    public record Boundary(String geojsonPath) {
+    /** geojsonPath: 행정동 경계. officialPriceZip: 국토부 공동주택 공시가격 파일(zip, 공공데이터포털 파일데이터). */
+    public record Boundary(String geojsonPath, String officialPriceZip) {
     }
 
     public record Sample(String sidoCodes, long seed) {
