@@ -53,21 +53,38 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
 
     @Override
     public List<ListingDraft> fetch() {
-        Map<String, ListingDraft> drafts = new LinkedHashMap<>();
+        // 같은 물건이 공매 회차마다 한 줄씩 온다. 물건관리번호마다 지금 볼 회차 하나만 남긴다.
+        Map<String, JsonNode> best = new LinkedHashMap<>();
         for (String sido : sidoNames) {
             for (String privateContract : List.of("N", "Y")) {
                 for (int page = 1; page <= MAX_PAGES; page++) {
                     Page result = page(sido, privateContract, page);
-                    result.items().stream().map(OnbidListingAdapter::toDraft)
-                            .filter(d -> d != null)
-                            .forEach(d -> drafts.putIfAbsent(d.externalId(), d));
+                    for (JsonNode it : result.items()) {
+                        String mngNo = it.path("cltrMngNo").asString("");
+                        if (!mngNo.isBlank()) {
+                            best.merge(mngNo, it, (a, b) -> rank(b) < rank(a) ? b : a);
+                        }
+                    }
                     if (page * PAGE_SIZE >= result.totalCount()) {
                         break;
                     }
                 }
             }
         }
-        return List.copyOf(drafts.values());
+        return best.values().stream().map(OnbidListingAdapter::toDraft).filter(d -> d != null).toList();
+    }
+
+    /** 작을수록 지금 볼 회차: 입찰 진행 중, 준비 중, 그 밖 순이고 같으면 마감이 이른 쪽. */
+    static long rank(JsonNode it) {
+        String status = it.path("pbctStatCd").asString("");
+        long group = switch (status) {
+            case "0002" -> 0;
+            case "0001" -> 1;
+            default -> 2;
+        };
+        OffsetDateTime close = parseBidTime(it.path("cltrBidEndDt").asString(""));
+        long time = close == null ? Long.MAX_VALUE / 4 : close.toEpochSecond();
+        return group * (Long.MAX_VALUE / 4) + time;
     }
 
     private Page page(String sido, String privateContract, int page) {
@@ -118,9 +135,11 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
                 .filter(s -> !s.isBlank()).collect(Collectors.joining(" "));
         double area = it.path("bldSqms").asDouble(0);
         return ListingDraft.builder()
-                .externalId(mngNo + "-" + it.path("pbctCdtnNo").asString(""))
+                .externalId(mngNo)
                 .title("[공매]" + (share ? "[지분] " : " ") + name)
+                .sggCd(pnuSgg(it.path("ltnoPnu").asString("")))
                 .umdNm(emptyToNull(it.path("lctnEmdNm").asString("")))
+                .jibun(pnuJibun(it.path("ltnoPnu").asString("")))
                 .address(address.isBlank() ? null : address)
                 .exclusiveArea(area > 0 ? BigDecimal.valueOf(area) : null)
                 .askingPrice(lowestBidManwon(it))
@@ -143,12 +162,32 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
         if (v == null || v.length() < 12) {
             return null;
         }
+        if (v.startsWith("2999")) {
+            // 일정 미정 회차는 2999년으로 온다.
+            return null;
+        }
         try {
             return LocalDateTime.parse(v.substring(0, 12), BID_TIME).atZone(ZoneId.of("Asia/Seoul")).toOffsetDateTime();
         } catch (DateTimeParseException e) {
             log.debug("온비드 입찰종료일시 해석 실패: {}", v);
             return null;
         }
+    }
+
+    /** 지번 PNU(19자리: 법정동 10, 산 여부 1, 본번 4, 부번 4)의 시군구 코드. */
+    static String pnuSgg(String pnu) {
+        return pnu != null && pnu.length() == 19 ? pnu.substring(0, 5) : null;
+    }
+
+    /** 지번 PNU 를 "본번-부번"(산이면 앞에 "산 ")으로. */
+    static String pnuJibun(String pnu) {
+        if (pnu == null || pnu.length() != 19 || !pnu.chars().allMatch(Character::isDigit)) {
+            return null;
+        }
+        int main = Integer.parseInt(pnu.substring(11, 15));
+        int sub = Integer.parseInt(pnu.substring(15, 19));
+        String prefix = pnu.charAt(10) == '2' ? "산 " : "";
+        return prefix + main + (sub > 0 ? "-" + sub : "");
     }
 
     private static String emptyToNull(String s) {

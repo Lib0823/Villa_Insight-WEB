@@ -32,7 +32,7 @@ class OnbidListingAdapterTest {
         var drafts = page.items().stream().map(OnbidListingAdapter::toDraft).filter(d -> d != null).toList();
         assertThat(drafts).hasSize(1);
         var d = drafts.getFirst();
-        assertThat(d.externalId()).isEqualTo("2026-01234-001-7");
+        assertThat(d.externalId()).isEqualTo("2026-01234-001");
         assertThat(d.title()).isEqualTo("[공매] 서울특별시 강북구 번동 123 하늘빌라 302호");
         assertThat(d.address()).isEqualTo("서울특별시 강북구 번동");
         assertThat(d.umdNm()).isEqualTo("번동");
@@ -71,5 +71,27 @@ class OnbidListingAdapterTest {
                 """;
         var page = OnbidListingAdapter.parse(mapper, cancelled);
         assertThat(OnbidListingAdapter.toDraft(page.items().getFirst())).isNull();
+    }
+
+    @Test
+    void 진행중_회차를_먼저_고르고_미정_일정은_비운다() {
+        var page = OnbidListingAdapter.parse(mapper, """
+                {"body":{"items":{"item":[
+                  {"cltrMngNo":"C","pbctStatCd":"0001","cltrBidEndDt":"202612301600"},
+                  {"cltrMngNo":"C","pbctStatCd":"0002","cltrBidEndDt":"202612311600"},
+                  {"cltrMngNo":"C","pbctStatCd":"0001","cltrBidEndDt":"299901021600"}]}}}
+                """);
+        var items = page.items();
+        assertThat(OnbidListingAdapter.rank(items.get(1))).isLessThan(OnbidListingAdapter.rank(items.get(0)));
+        assertThat(OnbidListingAdapter.rank(items.get(0))).isLessThan(OnbidListingAdapter.rank(items.get(2)));
+        assertThat(OnbidListingAdapter.parseBidTime("299901021600")).isNull();
+    }
+
+    @Test
+    void PNU_에서_시군구와_지번을_꺼낸다() {
+        assertThat(OnbidListingAdapter.pnuSgg("1141011600000720022")).isEqualTo("11410");
+        assertThat(OnbidListingAdapter.pnuJibun("1141011600000720022")).isEqualTo("72-22");
+        assertThat(OnbidListingAdapter.pnuJibun("1141011600200150000")).isEqualTo("산 15");
+        assertThat(OnbidListingAdapter.pnuJibun("bad")).isNull();
     }
 }
