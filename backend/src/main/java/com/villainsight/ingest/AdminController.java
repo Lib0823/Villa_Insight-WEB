@@ -75,6 +75,18 @@ public class AdminController {
         return pipeline.locateParcels();
     }
 
+    @Operation(summary = "신규 공급(주택인허가) 다시 수집 (live, 건축HUB 주택인허가 API + KAKAO_REST_API_KEY)")
+    @PostMapping("/ingest/supply")
+    public IngestResult supply() {
+        return pipeline.collectSupply();
+    }
+
+    @Operation(summary = "시장·마트 물가 다시 수집 (live, SEOUL_OPEN_API_KEY + KAKAO_REST_API_KEY)")
+    @PostMapping("/ingest/marts")
+    public IngestResult marts() {
+        return pipeline.collectMarts();
+    }
+
     @Operation(summary = "행정동 경계 다시 적재")
     @PostMapping("/ingest/boundaries")
     public IngestResult boundaries() {

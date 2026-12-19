@@ -1,7 +1,9 @@
 package com.villainsight.ingest;
 
 import com.villainsight.geo.ParcelLocationService;
+import com.villainsight.poi.MartPriceCollector;
 import com.villainsight.poi.SeoulTransitCollector;
+import com.villainsight.supply.HousingPermitCollector;
 import com.villainsight.population.MoisPopulationCollector;
 import java.util.function.Supplier;
 
@@ -50,6 +52,8 @@ public class DataPipeline {
     private final SeoulTransitCollector transitCollector;
     private final MoisPopulationCollector populationCollector;
     private final ParcelLocationService parcelLocations;
+    private final HousingPermitCollector supplyCollector;
+    private final MartPriceCollector martCollector;
 
     public IngestResult importBoundaries() {
         IngestResult result = runner.run("boundary", properties.boundary().geojsonPath(),
@@ -108,6 +112,22 @@ public class DataPipeline {
         return runner.run("population", "mois", populationCollector::collect);
     }
 
+    /** 시장·마트 물가(live, 서울 열린데이터 + 카카오 장소 검색). */
+    public IngestResult collectMarts() {
+        if (!martCollector.available()) {
+            return IngestResult.of(0, 0);
+        }
+        return runner.run("mart", "seoul-necessities", martCollector::collect);
+    }
+
+    /** 신규 공급(live, 건축HUB 주택인허가 + 카카오 좌표). */
+    public IngestResult collectSupply() {
+        if (!supplyCollector.available()) {
+            return IngestResult.of(0, 0);
+        }
+        return runner.run("supply", "housing-permit", supplyCollector::collect);
+    }
+
     /** 실거래·매물 지번을 좌표로 바꿔 행정동을 다시 정한다(live, 카카오 REST 키). */
     public IngestResult locateParcels() {
         if (properties.isSampleMode() || !parcelLocations.available()) {
@@ -160,6 +180,12 @@ public class DataPipeline {
         }
         if (populationCollector.available() && !populationCollector.hasData()) {
             tryRun("인구·세대", this::collectPopulation);
+        }
+        if (martCollector.available() && !martCollector.hasData()) {
+            tryRun("시장·마트 물가", this::collectMarts);
+        }
+        if (supplyCollector.available() && !supplyCollector.hasData()) {
+            tryRun("신규 공급", this::collectSupply);
         }
         collectAllTrades();
         recomputeScores();

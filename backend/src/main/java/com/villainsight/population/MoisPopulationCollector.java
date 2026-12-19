@@ -30,6 +30,7 @@ public class MoisPopulationCollector {
 
     static final String PPLTN = "/1741000/admmPpltnHhStus/selectAdmmPpltnHhStus";
     static final String HSMB = "/1741000/admmHsmbHh/selectAdmmHsmbHh";
+    static final String STDG = "/1741000/stdgPpltnHhStus/selectStdgPpltnHhStus";
     private static final DateTimeFormatter YM = DateTimeFormatter.ofPattern("yyyyMM");
     private static final int PAGE_SIZE = 100;
 
@@ -53,20 +54,58 @@ public class MoisPopulationCollector {
         for (String sido : properties.sample().sidoCodeList()) {
             String admm = sido + "00000000";
             YearMonth latest = latestMonth(admm);
+            // 시도 코드로는 읍면동(lv=3)이 안 나와서, 시군구 목록(lv=2)을 받은 뒤 시군구마다 읍면동을 받는다.
+            List<String> sggs = items(PPLTN, admm, latest, 1, PAGE_SIZE, "2").stream()
+                    .map(it -> it.path("admmCd").asString("")).filter(cd -> !cd.isBlank()).toList();
             for (YearMonth ym : List.of(latest, latest.minusMonths(12))) {
-                Map<String, Row> rows = fetchMonth(admm, ym);
-                fetched += rows.size();
-                saved += save(ym, rows);
+                for (String sgg : sggs) {
+                    Map<String, Row> rows = fetchMonth(sgg, ym);
+                    fetched += rows.size();
+                    saved += save(ym, rows);
+                }
             }
         }
         log.info("행정동 인구·세대 적재: 받은 {}건, 반영 {}건", fetched, saved);
         return IngestResult.of(fetched, saved);
     }
 
+    /** 시도의 법정동 코드(10자리) 목록. 법정동별 인구 통계(stdgPpltnHhStus)에서 시군구마다 읍면동을 받는다. */
+    public List<String> legalDongCodes(String sido) {
+        String admm = sido + "00000000";
+        YearMonth ym = latestMonth(admm);
+        List<String> codes = new ArrayList<>();
+        for (JsonNode sgg : items(PPLTN, admm, ym, 1, PAGE_SIZE, "2")) {
+            String sggCd = sgg.path("admmCd").asString("");
+            if (sggCd.length() < 5) {
+                continue;
+            }
+            for (int page = 1; page <= 10; page++) {
+                List<JsonNode> rows = stdgItems(sggCd.substring(0, 5) + "00000", ym, page);
+                rows.stream().map(r -> r.path("stdgCd").asString("")).filter(cd -> cd.length() == 10).forEach(codes::add);
+                if (rows.size() < PAGE_SIZE) {
+                    break;
+                }
+            }
+        }
+        return codes.stream().distinct().toList();
+    }
+
+    private List<JsonNode> stdgItems(String stdgCd, YearMonth ym, int page) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("stdgCd", stdgCd);
+        params.put("srchFrYm", ym.format(YM));
+        params.put("srchToYm", ym.format(YM));
+        params.put("lv", "3");
+        params.put("type", "JSON");
+        params.put("numOfRows", String.valueOf(PAGE_SIZE));
+        params.put("pageNo", String.valueOf(page));
+        return parseItems(mapper, http.get(STDG, params));
+    }
+
     private YearMonth latestMonth(String admm) {
         YearMonth ym = YearMonth.now().minusMonths(1);
         for (int i = 0; i < 4; i++, ym = ym.minusMonths(1)) {
-            if (!items(PPLTN, admm, ym, 1, 1).isEmpty()) {
+            if (!items(PPLTN, admm, ym, 1, 1, "2").isEmpty()) {
                 return ym;
             }
         }
@@ -96,7 +135,7 @@ public class MoisPopulationCollector {
     private List<JsonNode> all(String path, String admm, YearMonth ym) {
         List<JsonNode> out = new ArrayList<>();
         for (int page = 1; page <= 20; page++) {
-            List<JsonNode> items = items(path, admm, ym, page, PAGE_SIZE);
+            List<JsonNode> items = items(path, admm, ym, page, PAGE_SIZE, "3");
             out.addAll(items);
             if (items.size() < PAGE_SIZE) {
                 break;
@@ -105,12 +144,12 @@ public class MoisPopulationCollector {
         return out;
     }
 
-    private List<JsonNode> items(String path, String admm, YearMonth ym, int page, int size) {
+    private List<JsonNode> items(String path, String admm, YearMonth ym, int page, int size, String lv) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put("admmCd", admm);
         params.put("srchFrYm", ym.format(YM));
         params.put("srchToYm", ym.format(YM));
-        params.put("lv", "3");
+        params.put("lv", lv);
         params.put("type", "JSON");
         params.put("numOfRows", String.valueOf(size));
         params.put("pageNo", String.valueOf(page));
