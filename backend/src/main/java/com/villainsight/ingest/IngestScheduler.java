@@ -59,5 +59,15 @@ public class IngestScheduler {
         } catch (RuntimeException e) {
             log.error("인구·세대 수집 실패", e);
         }
+        try {
+            pipeline.collectMarts();
+        } catch (RuntimeException e) {
+            log.error("시장·마트 물가 수집 실패", e);
+        }
+        try {
+            pipeline.collectSupply();
+        } catch (RuntimeException e) {
+            log.error("신규 공급 수집 실패", e);
+        }
     }
 }

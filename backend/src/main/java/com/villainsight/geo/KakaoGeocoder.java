@@ -23,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class KakaoGeocoder {
 
     static final String URL = "https://dapi.kakao.com/v2/local/search/address.json";
+    static final String KEYWORD_URL = "https://dapi.kakao.com/v2/local/search/keyword.json";
 
     private final AppProperties.Kakao config;
     private final JsonMapper mapper;
@@ -46,11 +47,19 @@ public class KakaoGeocoder {
 
     /** 못 찾으면 빈 값. 키 오류(401·403)는 예외로 올려 수집을 멈춘다. */
     public Optional<Point> locate(String address) {
+        return search(URL + "?analyze_type=exact&size=1&query=", address);
+    }
+
+    /** 장소 이름 검색(예: "용산구 용문시장"). 첫 결과의 좌표. */
+    public Optional<Point> place(String keyword) {
+        return search(KEYWORD_URL + "?size=1&query=", keyword);
+    }
+
+    private Optional<Point> search(String prefix, String address) {
         if (!available() || address == null || address.isBlank()) {
             return Optional.empty();
         }
-        URI uri = URI.create(URL + "?analyze_type=exact&size=1&query="
-                + URLEncoder.encode(address.trim(), StandardCharsets.UTF_8));
+        URI uri = URI.create(prefix + URLEncoder.encode(address.trim(), StandardCharsets.UTF_8));
         try {
             String body = restClient.get().uri(uri).header("Authorization", "KakaoAK " + config.restApiKey())
                     .retrieve().body(String.class);
