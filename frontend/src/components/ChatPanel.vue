@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { chatApi } from '@/api';
-import type { ChatMessage, ChatStatus } from '@/api/types';
+import type { ChatMessage, ChatSessionSummary, ChatStatus } from '@/api/types';
 import { useScreenStore } from '@/stores/screen';
+import { timeAgo } from '@/utils/format';
 import { renderMarkdown } from '@/utils/markdown';
 import { readSse } from '@/utils/sse';
 import { MOBILE_QUERY } from '@/utils/viewport';
@@ -14,6 +15,10 @@ const WIDE_QUERY = '(min-width: 1100px)';
 
 /** 채팅이 부른 데이터 도구를 사용자 말로 보여 준다. */
 const TOOL_LABELS: Record<string, string> = {
+  get_data_overview: '데이터 현황',
+  query_regions: '서울 전체 동 검색',
+  district_stats: '구별 집계',
+  search_all: '전체 검색',
   search_regions: '지역 찾기',
   get_region: '동 점수',
   get_region_trend: '가격 추이',
@@ -32,7 +37,7 @@ const TOOL_LABELS: Record<string, string> = {
   get_score_guide: '점수 설명서',
 };
 
-const DEFAULT_QUESTIONS = ['이 서비스 점수는 어떻게 읽으면 돼?', '빌라 살 때 꼭 확인할 것 알려줘'];
+const GLOBAL_QUESTIONS = ['서울에서 월세수익률 높고 감점 없는 동 5곳은?', '구별로 보면 어디 점수가 높아?'];
 
 const screen = useScreenStore();
 const mobileMedia = window.matchMedia(MOBILE_QUERY);
@@ -46,25 +51,53 @@ const collapsed = ref(
     : !window.matchMedia(WIDE_QUERY).matches,
 );
 const visible = computed(() => (mobile.value ? open.value : !collapsed.value));
+
+const view = ref<'chat' | 'history'>('chat');
 const status = ref<ChatStatus | null>(null);
 const sessionId = ref<string | null>(localStorage.getItem(SESSION_KEY));
+const sessionTitle = ref<string | null>(null);
 const messages = ref<ChatMessage[]>([]);
+const sessions = ref<ChatSessionSummary[]>([]);
+const historyQuery = ref('');
+const historyLoading = ref(false);
 const input = ref('');
 const busy = ref(false);
+const expandedTools = ref<Set<number>>(new Set());
 const listEl = ref<HTMLElement>();
 const inputEl = ref<HTMLTextAreaElement>();
 let controller: AbortController | null = null;
 
-const contextLabel = computed(() => {
+const contextTitle = computed(() => screen.context.title || '화면');
+const contextDetail = computed(() => {
   const c = screen.context;
-  const region = (c.selectedRegion as { name?: string } | undefined)?.name;
-  const listing = (c.listing as { title?: string } | undefined)?.title;
-  return [c.title, region ?? listing].filter(Boolean).join(' · ');
+  return (
+    (c.selectedRegion as { name?: string } | undefined)?.name ?? (c.listing as { title?: string } | undefined)?.title ?? ''
+  );
 });
-const questions = computed(() => (screen.suggestions.length ? screen.suggestions : DEFAULT_QUESTIONS));
+const pageQuestions = computed(() => screen.suggestions);
+const filteredSessions = computed(() => {
+  const q = historyQuery.value.trim();
+  return q
+    ? sessions.value.filter((s) => `${s.title ?? ''} ${s.preview ?? ''}`.includes(q))
+    : sessions.value;
+});
+const ready = computed(() => !!status.value?.available);
 
 function toolLabel(name: string): string {
   return TOOL_LABELS[name] ?? name;
+}
+
+/** 목록 미리보기용: 마크다운 기호를 걷어 낸다. */
+function plain(text: string | null): string {
+  return (text ?? '')
+    .replace(/[#*`>|]/g, '')
+    .replace(/-{3,}/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function uniqueTools(tools: string[]): string[] {
+  return [...new Set(tools)];
 }
 
 async function loadStatus() {
@@ -75,22 +108,23 @@ async function loadStatus() {
   }
 }
 
-async function restore() {
-  if (!sessionId.value) return;
+async function loadSession(id: string) {
   try {
-    const s = await chatApi.get(sessionId.value);
+    const s = await chatApi.get(id);
+    sessionId.value = id;
+    sessionTitle.value = s.title;
     messages.value = s.messages;
+    expandedTools.value = new Set();
+    localStorage.setItem(SESSION_KEY, id);
   } catch {
-    sessionId.value = null;
-    localStorage.removeItem(SESSION_KEY);
+    if (sessionId.value === id) startNew();
   }
 }
 
 async function activate() {
   await loadStatus();
-  if (!messages.value.length) await restore();
+  if (!messages.value.length && sessionId.value) await loadSession(sessionId.value);
   scrollDown();
-  if (mobile.value) nextTick(() => inputEl.value?.focus());
 }
 
 function show() {
@@ -111,17 +145,38 @@ function hide() {
   }
 }
 
-function onMediaChange(e: MediaQueryListEvent) {
-  mobile.value = e.matches;
-  open.value = false;
-}
-
-function reset() {
+function startNew() {
   controller?.abort();
   sessionId.value = null;
+  sessionTitle.value = null;
   localStorage.removeItem(SESSION_KEY);
   messages.value = [];
+  view.value = 'chat';
   nextTick(() => inputEl.value?.focus());
+}
+
+async function openHistory() {
+  view.value = 'history';
+  historyLoading.value = true;
+  try {
+    sessions.value = await chatApi.sessions();
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
+async function pick(s: ChatSessionSummary) {
+  if (busy.value) return;
+  await loadSession(s.id);
+  view.value = 'chat';
+  scrollDown();
+}
+
+async function removeSession(s: ChatSessionSummary) {
+  if (!window.confirm(`"${s.title ?? '제목 없는 대화'}" 대화를 지울까요? 되돌릴 수 없어요.`)) return;
+  await chatApi.remove(s.id);
+  sessions.value = sessions.value.filter((x) => x.id !== s.id);
+  if (sessionId.value === s.id) startNew();
 }
 
 function scrollDown() {
@@ -130,14 +185,23 @@ function scrollDown() {
   });
 }
 
+function toggleTools(i: number) {
+  const next = new Set(expandedTools.value);
+  if (next.has(i)) next.delete(i);
+  else next.add(i);
+  expandedTools.value = next;
+}
+
 async function send(text = input.value) {
   const question = text.trim();
-  if (!question || busy.value || !status.value?.available) return;
+  if (!question || busy.value || !ready.value) return;
+  view.value = 'chat';
   input.value = '';
   busy.value = true;
   messages.value.push({ role: 'user', content: question, tools: [] });
   messages.value.push({ role: 'assistant', content: '', tools: [], pending: true });
   const answer = messages.value[messages.value.length - 1];
+  if (!sessionTitle.value) sessionTitle.value = question.length > 40 ? `${question.slice(0, 40)}…` : question;
   scrollDown();
   controller = new AbortController();
   try {
@@ -158,7 +222,7 @@ async function send(text = input.value) {
       scrollDown();
     });
   } catch (e) {
-    answer.error = controller.signal.aborted ? '멈췄어요.' : e instanceof Error ? e.message : '답을 받지 못했어요.';
+    answer.error = controller.signal.aborted ? '답을 멈췄어요.' : e instanceof Error ? e.message : '답을 받지 못했어요.';
   } finally {
     answer.pending = false;
     busy.value = false;
@@ -178,12 +242,17 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
+function onMediaChange(e: MediaQueryListEvent) {
+  mobile.value = e.matches;
+  open.value = false;
+}
+
 watch(input, () =>
   nextTick(() => {
     const el = inputEl.value;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }),
 );
 
@@ -196,119 +265,221 @@ onUnmounted(() => mobileMedia.removeEventListener('change', onMediaChange));
 </script>
 
 <template>
-  <button v-if="mobile && !open" class="chat-fab" type="button" @click="show" aria-label="도우미에게 물어보기">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" stroke-linejoin="round" />
-    </svg>
-    <span>물어보기</span>
+  <button v-if="mobile && !open" class="fab" type="button" @click="show" aria-label="도우미에게 물어보기">
+    <span class="fab-mark">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></svg>
+    </span>
+    물어보기
   </button>
 
   <aside v-if="!mobile && collapsed" class="rail" aria-label="채팅 도우미">
     <button type="button" class="rail-btn" @click="show" title="도우미 열기">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" stroke-linejoin="round" />
-      </svg>
-      <span class="rail-text">도우미에게 물어보기</span>
+      <span class="mark small-mark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></svg>
+      </span>
+      <span class="rail-text">도우미</span>
     </button>
   </aside>
 
-  <aside v-if="visible" class="chat" :class="{ sheet: mobile }" :role="mobile ? 'dialog' : 'complementary'" aria-label="채팅 도우미">
-    <header class="chat-head">
-      <div class="head-main">
-        <strong>도우미</strong>
-        <span class="muted small" v-if="status?.engine">{{ status.engine }}</span>
+  <aside
+    v-if="visible"
+    class="chat"
+    :class="{ sheet: mobile }"
+    :role="mobile ? 'dialog' : 'complementary'"
+    aria-label="채팅 도우미"
+  >
+    <!-- 머리 -->
+    <header class="head">
+      <span class="mark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></svg>
+      </span>
+      <div class="head-text">
+        <div class="head-title">{{ view === 'history' ? '대화 목록' : (sessionTitle ?? '빌라 도우미') }}</div>
+        <div class="head-sub">
+          <span class="live" :class="{ off: !ready }" />
+          {{ ready ? `${status?.engine} · 서비스 데이터 연결됨` : '연결 안 됨' }}
+        </div>
       </div>
-      <button class="icon" type="button" title="새 대화" @click="reset" :disabled="busy">새 대화</button>
-      <button v-if="mobile" class="icon close" type="button" title="닫기" aria-label="닫기" @click="hide">✕</button>
-      <button v-else class="icon" type="button" title="접기" aria-label="도우미 접기" @click="hide">접기 ›</button>
+      <div class="head-actions">
+        <button
+          class="ibtn"
+          type="button"
+          :class="{ on: view === 'history' }"
+          :title="view === 'history' ? '대화로 돌아가기' : '대화 목록'"
+          @click="view === 'history' ? (view = 'chat') : openHistory()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+        </button>
+        <button class="ibtn" type="button" title="새 대화" :disabled="busy" @click="startNew">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        <button class="ibtn" type="button" :title="mobile ? '닫기' : '접기'" @click="hide">
+          <svg v-if="mobile" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+      </div>
     </header>
 
-    <div class="context small" v-if="contextLabel">
-      <span class="dot" />보고 있는 화면: <b>{{ contextLabel }}</b>
-    </div>
-
-    <div class="list" ref="listEl">
-      <div v-if="status && !status.available" class="notice warn small">{{ status.detail }}</div>
-
-      <div v-if="!messages.length" class="empty">
-        <p>숫자나 용어가 어렵다면 편하게 물어보세요. 지금 보고 있는 화면과 서비스 데이터를 직접 찾아보고 답해요.</p>
-        <div class="chips">
-          <button v-for="q in questions" :key="q" type="button" class="chip" :disabled="!status?.available" @click="send(q)">
-            {{ q }}
+    <!-- 대화 목록 -->
+    <section v-if="view === 'history'" class="history">
+      <div class="history-tools">
+        <input v-model="historyQuery" class="search" type="search" placeholder="대화 검색" />
+        <button class="primary-sm" type="button" @click="startNew">새 대화</button>
+      </div>
+      <p v-if="historyLoading" class="hint">불러오는 중…</p>
+      <p v-else-if="!filteredSessions.length" class="hint">
+        {{ historyQuery ? '맞는 대화가 없어요.' : '아직 나눈 대화가 없어요.' }}
+      </p>
+      <ul v-else class="sessions">
+        <li v-for="s in filteredSessions" :key="s.id" :class="{ current: s.id === sessionId }" @click="pick(s)">
+          <div class="s-main">
+            <div class="s-title">{{ s.title ?? '제목 없는 대화' }}</div>
+            <div class="s-preview">{{ plain(s.preview) }}</div>
+          </div>
+          <div class="s-meta">
+            <span>{{ timeAgo(s.updatedAt) }}</span>
+            <span class="s-count">{{ s.messageCount }}</span>
+          </div>
+          <button class="s-del" type="button" title="대화 지우기" @click.stop="removeSession(s)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>
           </button>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 대화 -->
+    <template v-else>
+      <div class="scroll" ref="listEl">
+        <div v-if="status && !ready" class="alert warn">{{ status.detail }}</div>
+
+        <div v-if="!messages.length" class="welcome">
+          <span class="mark big">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></svg>
+          </span>
+          <h3>무엇이든 물어보세요</h3>
+          <p>보고 있는 화면과 서울 전체 데이터를 직접 찾아보고, 숫자와 용어를 쉬운 말로 풀어 드려요.</p>
+
+          <div v-if="pageQuestions.length" class="q-group">
+            <div class="q-label">이 화면에 대해</div>
+            <button v-for="q in pageQuestions" :key="q" type="button" class="q" :disabled="!ready" @click="send(q)">
+              <span>{{ q }}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </button>
+          </div>
+          <div class="q-group">
+            <div class="q-label">서울 전체에서</div>
+            <button v-for="q in GLOBAL_QUESTIONS" :key="q" type="button" class="q" :disabled="!ready" @click="send(q)">
+              <span>{{ q }}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
+          <div v-if="m.role === 'user'" class="bubble">{{ m.content }}</div>
+          <template v-else>
+            <span class="mark avatar">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></svg>
+            </span>
+            <div class="answer">
+              <button v-if="m.tools.length" type="button" class="tools" @click="toggleTools(i)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" /></svg>
+                데이터 {{ uniqueTools(m.tools).length }}가지 확인
+                <span class="chev" :class="{ up: expandedTools.has(i) || m.pending }">›</span>
+              </button>
+              <div v-if="m.tools.length && (expandedTools.has(i) || m.pending)" class="tool-list">
+                <span v-for="t in uniqueTools(m.tools)" :key="t" class="tool">{{ toolLabel(t) }}</span>
+              </div>
+              <div v-if="m.content" class="md" v-html="renderMarkdown(m.content)" />
+              <div v-if="m.pending" class="typing">
+                <span class="dots"><i /><i /><i /></span>
+                {{ m.tools.length ? '데이터를 보고 정리하는 중' : '생각하는 중' }}
+              </div>
+              <div v-if="m.error" class="alert danger">{{ m.error }}</div>
+            </div>
+          </template>
         </div>
       </div>
 
-      <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
-        <div v-if="m.role === 'user'" class="bubble">{{ m.content }}</div>
-        <template v-else>
-          <div v-if="m.tools.length" class="tools small">
-            <span v-for="(t, j) in m.tools" :key="j" class="tool">{{ toolLabel(t) }}</span>
-          </div>
-          <div v-if="m.content" class="md" v-html="renderMarkdown(m.content)" />
-          <div v-if="m.pending" class="typing small muted">
-            <span class="spinner" />{{ m.tools.length ? '데이터를 보고 정리하는 중' : '생각하는 중' }}
-          </div>
-          <div v-if="m.error" class="notice danger small">{{ m.error }}</div>
-        </template>
+      <div class="bottom">
+        <div class="ctx" :title="`${contextTitle} ${contextDetail}`">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+          <span class="ctx-label">보는 중</span>
+          <span class="ctx-value">{{ contextTitle }}<template v-if="contextDetail"> · {{ contextDetail }}</template></span>
+        </div>
+        <form class="composer" :class="{ disabled: !ready }" @submit.prevent="send()">
+          <textarea
+            ref="inputEl"
+            v-model="input"
+            rows="1"
+            :placeholder="ready ? '궁금한 점을 물어보세요' : '지금은 채팅을 쓸 수 없어요'"
+            :disabled="!ready"
+            maxlength="4000"
+            @keydown="onKey"
+          />
+          <button v-if="busy" type="button" class="send stop" title="멈춤" @click="stop">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+          </button>
+          <button v-else type="submit" class="send" title="보내기" :disabled="!input.trim() || !ready">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+          </button>
+        </form>
+        <p class="foot">참고용 답변이에요. 세금·대출·계약은 전문가와 꼭 확인하세요.</p>
       </div>
-    </div>
-
-    <form class="composer" @submit.prevent="send()">
-      <textarea
-        ref="inputEl"
-        v-model="input"
-        rows="1"
-        :placeholder="status?.available ? '예: 이 동은 왜 감점됐어?' : '지금은 채팅을 쓸 수 없어요'"
-        :disabled="!status?.available"
-        maxlength="4000"
-        @keydown="onKey"
-      />
-      <button v-if="busy" type="button" class="send stop" @click="stop">멈춤</button>
-      <button v-else type="submit" class="send" :disabled="!input.trim() || !status?.available">보내기</button>
-    </form>
-    <p class="foot small muted">답은 서비스 데이터 기준 참고용이에요. 세금·대출·계약은 전문가와 꼭 확인하세요.</p>
+    </template>
   </aside>
 </template>
 
 <style scoped>
-.chat-fab {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 1200;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 11px 16px;
-  border: none;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
-  box-shadow: 0 6px 20px rgba(47, 91, 234, 0.35);
-  cursor: pointer;
+/* ---------- 공통 ---------- */
+svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
 }
 
-/* PC: 본문 옆 고정 칸. 창을 스크롤해도 화면 높이에 붙어 있다. */
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #3b6cf6, #7c5cf0);
+  color: #fff;
+  flex: none;
+}
+
+.mark svg {
+  fill: currentColor;
+  stroke: none;
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- 칸 ---------- */
 .chat,
 .rail {
   position: sticky;
   top: 52px;
   flex: none;
   height: calc(100vh - 52px);
-  background: var(--surface);
+  background: #fbfbfd;
   border-left: 1px solid var(--border);
 }
 
 .chat {
-  width: 380px;
+  width: 384px;
   display: flex;
   flex-direction: column;
 }
 
 .rail {
-  width: 44px;
+  width: 52px;
 }
 
 .rail-btn {
@@ -317,250 +488,608 @@ onUnmounted(() => mobileMedia.removeEventListener('change', onMediaChange));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 14px 0;
+  gap: 12px;
+  padding: 16px 0;
   border: none;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: transparent;
+  color: var(--text);
   cursor: pointer;
   font: inherit;
+  font-size: 13px;
   font-weight: 600;
+}
+
+.rail-btn:hover {
+  background: var(--accent-soft);
+}
+
+.small-mark {
+  width: 32px;
+  height: 32px;
 }
 
 .rail-text {
   writing-mode: vertical-rl;
-  letter-spacing: 2px;
+  letter-spacing: 3px;
+  color: var(--muted);
 }
 
-.chat-head {
+/* ---------- 머리 ---------- */
+.head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 12px 12px 12px 16px;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 
-.head-main {
+.head-text {
   flex: 1;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  min-width: 0;
 }
 
-.icon {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 8px;
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--text);
-}
-
-.icon.close {
-  border: none;
-  font-size: 15px;
-  padding: 4px 6px;
-}
-
-.context {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
+.head-title {
+  font-weight: 700;
+  font-size: 14px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.context b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 12px;
+.head-sub {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.empty p {
-  margin: 4px 0 12px;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 
-.chips {
+.live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
+}
+
+.live.off {
+  background: #cbd5e1;
+  box-shadow: none;
+}
+
+.head-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.ibtn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ibtn:hover:not(:disabled),
+.ibtn.on {
+  background: #eef1f6;
+  color: var(--text);
+}
+
+.ibtn:disabled {
+  opacity: 0.4;
+}
+
+/* ---------- 대화 ---------- */
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 16px 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 18px;
 }
 
-.chip {
+.welcome {
+  text-align: center;
+  padding: 18px 4px 0;
+}
+
+.mark.big {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  box-shadow: 0 8px 20px rgba(80, 90, 240, 0.25);
+}
+
+.mark.big svg {
+  width: 22px;
+  height: 22px;
+}
+
+.welcome h3 {
+  margin: 14px 0 4px;
+  font-size: 17px;
+}
+
+.welcome p {
+  margin: 0 auto 20px;
+  max-width: 290px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.q-group {
   text-align: left;
+  margin-bottom: 14px;
+}
+
+.q-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 2px 6px;
+}
+
+.q {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
-  background: var(--bg);
-  border-radius: 10px;
-  padding: 8px 10px;
-  cursor: pointer;
+  border-radius: 12px;
+  background: var(--surface);
   color: var(--text);
   font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.chip:hover:not(:disabled) {
-  border-color: var(--accent);
+.q svg {
+  color: var(--muted);
+  width: 14px;
+  height: 14px;
+}
+
+.q:hover:not(:disabled) {
+  border-color: #b9c7f7;
+  box-shadow: 0 2px 10px rgba(47, 91, 234, 0.08);
+}
+
+.q:hover:not(:disabled) svg {
   color: var(--accent);
+}
+
+.q:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .msg.user {
   align-self: flex-end;
-  max-width: 85%;
+  max-width: 86%;
 }
 
 .bubble {
+  padding: 9px 13px;
+  border-radius: 16px 16px 4px 16px;
   background: var(--accent);
   color: #fff;
-  padding: 8px 12px;
-  border-radius: 14px 14px 4px 14px;
+  font-size: 13.5px;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .msg.assistant {
-  max-width: 100%;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  margin-top: 1px;
+}
+
+.avatar svg {
+  width: 13px;
+  height: 13px;
+}
+
+.answer {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
 }
 
 .tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid #dfe6dd;
+  border-radius: 999px;
+  background: #f3f8f2;
+  color: #2f7a43;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tools svg {
+  width: 13px;
+  height: 13px;
+}
+
+.chev {
+  display: inline-block;
+  transform: rotate(90deg);
+  transition: transform 0.15s;
+}
+
+.chev.up {
+  transform: rotate(-90deg);
+}
+
+.tool-list {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 6px;
+  margin: 6px 0 2px;
 }
 
 .tool {
   padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--good-soft);
-  color: var(--good);
-}
-
-.tool::before {
-  content: '✓ ';
+  border-radius: 6px;
+  background: #eef1f6;
+  color: var(--muted);
+  font-size: 11.5px;
 }
 
 .typing {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
-.spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--border);
-  border-top-color: var(--accent);
+.dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.dots i {
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  background: #8a94a8;
+  animation: blink 1.2s infinite ease-in-out;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+.dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
   }
 }
 
-.notice {
-  padding: 8px 10px;
-  border-radius: 8px;
+.alert {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
   margin-top: 6px;
 }
 
-.notice.warn {
+.alert.warn {
   background: var(--warn-soft);
   color: #8a5a00;
 }
 
-.notice.danger {
+.alert.danger {
   background: var(--danger-soft);
   color: var(--danger);
 }
 
+/* ---------- 입력 ---------- */
+.bottom {
+  padding: 8px 12px 10px;
+  background: linear-gradient(to bottom, rgba(251, 251, 253, 0), #fbfbfd 18px);
+}
+
+.ctx {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ctx svg {
+  width: 13px;
+  height: 13px;
+}
+
+.ctx-label {
+  flex: none;
+}
+
+.ctx-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-weight: 600;
+}
+
 .composer {
   display: flex;
-  gap: 6px;
   align-items: flex-end;
-  padding: 10px 12px 4px;
-  border-top: 1px solid var(--border);
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 2px 12px rgba(20, 30, 60, 0.06);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.composer:focus-within {
+  border-color: #a9bbf6;
+  box-shadow: 0 0 0 4px rgba(47, 91, 234, 0.08);
+}
+
+.composer.disabled {
+  background: #f4f5f8;
 }
 
 .composer textarea {
   flex: 1;
   resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 7px 0;
   font: inherit;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  max-height: 140px;
-  /* iOS 는 16px 미만 입력창에서 화면을 확대한다 */
-  font-size: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  max-height: 160px;
 }
 
 .send {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
   border: none;
+  border-radius: 11px;
   background: var(--accent);
   color: #fff;
-  border-radius: 10px;
-  padding: 9px 14px;
-  font-weight: 600;
   cursor: pointer;
+  flex: none;
+}
+
+.send svg {
+  stroke-width: 2.2;
 }
 
 .send:disabled {
-  opacity: 0.45;
+  background: #d5dbe6;
   cursor: default;
 }
 
 .send.stop {
-  background: var(--muted);
+  background: var(--text);
+}
+
+.send.stop svg {
+  fill: currentColor;
+  stroke: none;
 }
 
 .foot {
-  margin: 0;
-  padding: 2px 12px 10px;
+  margin: 6px 4px 0;
+  font-size: 11px;
+  color: #98a0b0;
+  text-align: center;
 }
 
+/* ---------- 대화 목록 ---------- */
+.history {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.history-tools {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+}
+
+.search {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--surface);
+}
+
+.primary-sm {
+  border: none;
+  border-radius: 10px;
+  padding: 0 14px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hint {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 12px;
+  overflow-y: auto;
+}
+
+.sessions li {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.sessions li:hover {
+  background: #eef1f6;
+}
+
+.sessions li.current {
+  background: var(--accent-soft);
+}
+
+.s-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.s-title {
+  font-weight: 600;
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.s-preview {
+  font-size: 12px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.s-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.s-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e4e8f0;
+  text-align: center;
+  line-height: 18px;
+}
+
+.s-del {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--danger);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.sessions li:hover .s-del {
+  display: grid;
+}
+
+.sessions li:hover .s-count {
+  visibility: hidden;
+}
+
+/* ---------- 답 본문(마크다운) ---------- */
 .md :deep(h3),
 .md :deep(h4),
 .md :deep(h5) {
-  margin: 12px 0 6px;
+  margin: 14px 0 6px;
   font-size: 14px;
+  font-weight: 700;
 }
 
 .md :deep(h3) {
   font-size: 15px;
 }
 
+.md :deep(> :first-child) {
+  margin-top: 4px;
+}
+
 .md :deep(p) {
   margin: 6px 0;
+}
+
+.md :deep(strong) {
+  font-weight: 700;
 }
 
 .md :deep(ul),
 .md :deep(ol) {
   margin: 6px 0;
-  padding-left: 20px;
+  padding-left: 18px;
+}
+
+.md :deep(li) {
+  margin: 2px 0;
 }
 
 .md :deep(li.nested) {
@@ -569,56 +1098,107 @@ onUnmounted(() => mobileMedia.removeEventListener('change', onMediaChange));
 }
 
 .md :deep(code) {
-  background: var(--bg);
-  padding: 1px 4px;
-  border-radius: 4px;
+  background: #eef1f6;
+  padding: 1px 5px;
+  border-radius: 5px;
   font-size: 12px;
 }
 
 .md :deep(pre) {
-  background: var(--bg);
-  padding: 8px;
-  border-radius: 8px;
+  background: #eef1f6;
+  padding: 10px;
+  border-radius: 10px;
   overflow-x: auto;
 }
 
 .md :deep(.md-table) {
   overflow-x: auto;
-  margin: 6px 0;
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
 }
 
 .md :deep(table) {
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12.5px;
   width: 100%;
 }
 
 .md :deep(th),
 .md :deep(td) {
-  border: 1px solid var(--border);
-  padding: 4px 6px;
+  padding: 6px 8px;
   text-align: left;
+  border-bottom: 1px solid #eef0f4;
+  white-space: nowrap;
+}
+
+.md :deep(tr:last-child td) {
+  border-bottom: none;
 }
 
 .md :deep(th) {
-  background: var(--bg);
-}
-
-.md :deep(blockquote) {
-  margin: 6px 0;
-  padding: 4px 10px;
-  border-left: 3px solid var(--border);
+  background: #f6f7fa;
+  font-weight: 600;
   color: var(--muted);
 }
 
-@media (max-width: 640px) {
-  .chat-fab {
-    right: 14px;
-    bottom: 14px;
-    padding: 10px 14px;
-  }
+.md :deep(blockquote) {
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-left: 3px solid #c9d4f8;
+  background: #f5f7fe;
+  border-radius: 0 8px 8px 0;
+  color: var(--text);
+}
 
-  /* 휴대폰: 본문 옆에 둘 자리가 없어 전체 화면 시트로 연다 */
+.md :deep(hr) {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 12px 0;
+}
+
+.md :deep(a) {
+  color: var(--accent);
+}
+
+/* ---------- 휴대폰 ---------- */
+.fab {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 8px 8px;
+  border: none;
+  border-radius: 999px;
+  background: var(--text);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(20, 30, 50, 0.3);
+  cursor: pointer;
+}
+
+.fab-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3b6cf6, #7c5cf0);
+}
+
+.fab-mark svg {
+  fill: #fff;
+  stroke: none;
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 640px) {
   .chat.sheet {
     position: fixed;
     inset: 0;
@@ -628,12 +1208,21 @@ onUnmounted(() => mobileMedia.removeEventListener('change', onMediaChange));
     z-index: 2000;
   }
 
-  .chat-head {
-    padding-top: max(10px, env(safe-area-inset-top));
+  .head {
+    padding-top: max(12px, env(safe-area-inset-top));
   }
 
-  .foot {
+  .composer textarea {
+    /* iOS 는 16px 미만 입력창에서 화면을 확대한다 */
+    font-size: 16px;
+  }
+
+  .bottom {
     padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .s-del {
+    display: grid;
   }
 }
 </style>

@@ -1,5 +1,6 @@
 package com.villainsight.chat.api;
 
+import com.villainsight.chat.api.ChatDtos.ChatSessionSummary;
 import com.villainsight.chat.api.ChatDtos.ChatSessionView;
 import com.villainsight.chat.api.ChatDtos.ChatStatus;
 import com.villainsight.chat.api.ChatDtos.SendMessage;
@@ -41,7 +42,7 @@ public class ChatController {
 
     @Operation(summary = "최근 대화 목록")
     @GetMapping("/sessions")
-    public List<ChatSessionView> sessions() {
+    public List<ChatSessionSummary> sessions() {
         return chatService.recent();
     }
 

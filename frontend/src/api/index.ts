@@ -3,6 +3,7 @@ import type {
   AnalysisResult,
   AreaSummary,
   ChatSession,
+  ChatSessionSummary,
   ChatStatus,
   ListingCreate,
   ListingItem,
@@ -86,7 +87,7 @@ export const adminApi = {
 
 export const chatApi = {
   status: () => api.get<ChatStatus>('/chat/status'),
-  sessions: () => api.get<ChatSession[]>('/chat/sessions'),
+  sessions: () => api.get<ChatSessionSummary[]>('/chat/sessions'),
   create: () => api.post<ChatSession>('/chat/sessions'),
   get: (id: string) => api.get<ChatSession>(`/chat/sessions/${id}`),
   remove: (id: string) => api.del<void>(`/chat/sessions/${id}`),

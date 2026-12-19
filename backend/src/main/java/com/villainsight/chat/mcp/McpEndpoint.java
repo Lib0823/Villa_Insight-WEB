@@ -139,7 +139,7 @@ public class McpEndpoint {
             String text = result instanceof String s ? s : mapper.writeValueAsString(result);
             content.addObject().put("type", "text").put("text", text);
         } catch (RuntimeException e) {
-            log.debug("도구 {} 실패: {}", name, e.getMessage());
+            log.warn("채팅 도구 {} 실패: {}", name, e.getMessage());
             content.addObject().put("type", "text").put("text", "조회 실패: " + e.getMessage());
             r.put("isError", true);
         }

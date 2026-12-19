@@ -477,6 +477,14 @@ export interface ChatMessage {
   error?: string;
 }
 
+export interface ChatSessionSummary {
+  id: string;
+  title: string | null;
+  preview: string | null;
+  messageCount: number;
+  updatedAt: string;
+}
+
 export interface ChatSession {
   id: string;
   title: string | null;
