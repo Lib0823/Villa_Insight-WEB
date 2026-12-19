@@ -107,6 +107,7 @@ docker compose down -v && docker compose up -d
 ### 실키 적용 시 확인할 것
 
 - 국토부 실거래 API는 공식 응답 필드명 기준으로 구현했고 XML 파싱 단위 테스트가 있습니다. 실제 키로 한 번 수집해 `GET /api/admin/runs` 의 결과를 확인하세요.
+- 공시가 배수는 공동주택 공시가격 파일로 채웁니다(API 는 브이월드 전용). [국토교통부_주택 공시가격 정보](https://www.data.go.kr/data/3073746/fileData.do) zip 을 `data/raw/official-price/official_price_2026.zip` 에 두면 live 첫 기동 때 대상 시도분만 적재합니다(`OFFICIAL_PRICE_ZIP` 로 경로 변경, 수동 `POST /api/admin/ingest/official-prices`).
 - 온비드 어댑터는 공공데이터포털 명세(OnbidRlstListSrvc2) 기준입니다. LH 어댑터는 응답 필드명을 문서 기준으로 추정해 작성해서 실키로 한 번 확인해야 합니다.
 - 브이월드 수집기는 공식 API 문서(요청 파라미터, `uname`/`dgm_nm` 속성) 기준으로 작성했고 응답 파싱 단위 테스트가 있습니다. 실키로 한 번 수집해 `POST /api/admin/ingest/zones` 결과를 확인하세요.
 

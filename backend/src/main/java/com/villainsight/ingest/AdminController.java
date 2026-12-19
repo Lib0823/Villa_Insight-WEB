@@ -87,6 +87,12 @@ public class AdminController {
         return pipeline.collectMarts();
     }
 
+    @Operation(summary = "공동주택 공시가격 파일 다시 적재 (live, OFFICIAL_PRICE_ZIP)")
+    @PostMapping("/ingest/official-prices")
+    public IngestResult officialPrices() {
+        return pipeline.importOfficialPrices();
+    }
+
     @Operation(summary = "행정동 경계 다시 적재")
     @PostMapping("/ingest/boundaries")
     public IngestResult boundaries() {

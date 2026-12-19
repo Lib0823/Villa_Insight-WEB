@@ -2,6 +2,7 @@ package com.villainsight.ingest;
 
 import com.villainsight.geo.ParcelLocationService;
 import com.villainsight.poi.MartPriceCollector;
+import com.villainsight.price.OfficialPriceImporter;
 import com.villainsight.poi.SeoulTransitCollector;
 import com.villainsight.supply.HousingPermitCollector;
 import com.villainsight.population.MoisPopulationCollector;
@@ -54,6 +55,7 @@ public class DataPipeline {
     private final ParcelLocationService parcelLocations;
     private final HousingPermitCollector supplyCollector;
     private final MartPriceCollector martCollector;
+    private final OfficialPriceImporter officialPriceImporter;
 
     public IngestResult importBoundaries() {
         IngestResult result = runner.run("boundary", properties.boundary().geojsonPath(),
@@ -110,6 +112,15 @@ public class DataPipeline {
             return IngestResult.of(0, 0);
         }
         return runner.run("population", "mois", populationCollector::collect);
+    }
+
+    /** 공동주택 공시가격 파일 적재(live, data/raw/official-price 의 zip). */
+    public IngestResult importOfficialPrices() {
+        if (properties.isSampleMode() || !officialPriceImporter.fileExists()) {
+            log.info("공시가격 파일이 없어 건너뜁니다 ({}).", properties.boundary().officialPriceZip());
+            return IngestResult.of(0, 0);
+        }
+        return runner.run("official-price", properties.boundary().officialPriceZip(), officialPriceImporter::importFile);
     }
 
     /** 시장·마트 물가(live, 서울 열린데이터 + 카카오 장소 검색). */
@@ -180,6 +191,9 @@ public class DataPipeline {
         }
         if (populationCollector.available() && !populationCollector.hasData()) {
             tryRun("인구·세대", this::collectPopulation);
+        }
+        if (!properties.isSampleMode() && officialPriceImporter.fileExists() && !officialPriceImporter.hasData()) {
+            tryRun("공시가격", this::importOfficialPrices);
         }
         if (martCollector.available() && !martCollector.hasData()) {
             tryRun("시장·마트 물가", this::collectMarts);

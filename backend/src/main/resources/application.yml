@@ -94,6 +94,7 @@ app:
     score-cron: "0 0 6 * * *"
   boundary:
     geojson-path: ${BOUNDARY_GEOJSON_PATH:../data/raw/HangJeongDong_ver20261001.geojson}
+    official-price-zip: ${OFFICIAL_PRICE_ZIP:../data/raw/official-price/official_price_2026.zip}
   sample:
     sido-codes: "11"
     seed: 20261218
