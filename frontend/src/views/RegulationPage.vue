@@ -286,7 +286,7 @@ watch(
   background: var(--accent-soft);
 }
 
-@media (max-width: 820px) {
+@container (max-width: 760px) {
   .form {
     grid-template-columns: minmax(0, 1fr);
   }

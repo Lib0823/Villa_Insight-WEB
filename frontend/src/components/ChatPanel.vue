@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { chatApi } from '@/api';
 import type { ChatMessage, ChatStatus } from '@/api/types';
 import { useScreenStore } from '@/stores/screen';
 import { renderMarkdown } from '@/utils/markdown';
 import { readSse } from '@/utils/sse';
+import { MOBILE_QUERY } from '@/utils/viewport';
 
 const SESSION_KEY = 'villa.chat.session';
+const COLLAPSED_KEY = 'villa.chat.collapsed';
+/** 이보다 좁은 PC 화면은 처음에 접어 두고 본문을 넓게 쓴다. */
+const WIDE_QUERY = '(min-width: 1100px)';
 
 /** 채팅이 부른 데이터 도구를 사용자 말로 보여 준다. */
 const TOOL_LABELS: Record<string, string> = {
@@ -31,7 +35,17 @@ const TOOL_LABELS: Record<string, string> = {
 const DEFAULT_QUESTIONS = ['이 서비스 점수는 어떻게 읽으면 돼?', '빌라 살 때 꼭 확인할 것 알려줘'];
 
 const screen = useScreenStore();
+const mobileMedia = window.matchMedia(MOBILE_QUERY);
+const mobile = ref(mobileMedia.matches);
+/** 휴대폰: 전체 화면 시트를 열었는가 */
 const open = ref(false);
+/** PC: 오른쪽 고정 칸을 접었는가 (기억해 둔다) */
+const collapsed = ref(
+  localStorage.getItem(COLLAPSED_KEY) !== null
+    ? localStorage.getItem(COLLAPSED_KEY) === '1'
+    : !window.matchMedia(WIDE_QUERY).matches,
+);
+const visible = computed(() => (mobile.value ? open.value : !collapsed.value));
 const status = ref<ChatStatus | null>(null);
 const sessionId = ref<string | null>(localStorage.getItem(SESSION_KEY));
 const messages = ref<ChatMessage[]>([]);
@@ -72,14 +86,34 @@ async function restore() {
   }
 }
 
-async function toggle() {
-  open.value = !open.value;
-  if (open.value) {
-    await loadStatus();
-    if (!messages.value.length) await restore();
-    scrollDown();
-    nextTick(() => inputEl.value?.focus());
+async function activate() {
+  await loadStatus();
+  if (!messages.value.length) await restore();
+  scrollDown();
+  if (mobile.value) nextTick(() => inputEl.value?.focus());
+}
+
+function show() {
+  if (mobile.value) open.value = true;
+  else {
+    collapsed.value = false;
+    localStorage.setItem(COLLAPSED_KEY, '0');
   }
+  activate();
+  nextTick(() => inputEl.value?.focus());
+}
+
+function hide() {
+  if (mobile.value) open.value = false;
+  else {
+    collapsed.value = true;
+    localStorage.setItem(COLLAPSED_KEY, '1');
+  }
+}
+
+function onMediaChange(e: MediaQueryListEvent) {
+  mobile.value = e.matches;
+  open.value = false;
 }
 
 function reset() {
@@ -153,25 +187,40 @@ watch(input, () =>
   }),
 );
 
-onMounted(loadStatus);
+onMounted(async () => {
+  mobileMedia.addEventListener('change', onMediaChange);
+  if (visible.value) await activate();
+  else await loadStatus();
+});
+onUnmounted(() => mobileMedia.removeEventListener('change', onMediaChange));
 </script>
 
 <template>
-  <button v-if="!open" class="chat-fab" type="button" @click="toggle" aria-label="도우미에게 물어보기">
+  <button v-if="mobile && !open" class="chat-fab" type="button" @click="show" aria-label="도우미에게 물어보기">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
       <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" stroke-linejoin="round" />
     </svg>
     <span>물어보기</span>
   </button>
 
-  <aside v-if="open" class="chat" role="dialog" aria-label="채팅 도우미">
+  <aside v-if="!mobile && collapsed" class="rail" aria-label="채팅 도우미">
+    <button type="button" class="rail-btn" @click="show" title="도우미 열기">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" stroke-linejoin="round" />
+      </svg>
+      <span class="rail-text">도우미에게 물어보기</span>
+    </button>
+  </aside>
+
+  <aside v-if="visible" class="chat" :class="{ sheet: mobile }" :role="mobile ? 'dialog' : 'complementary'" aria-label="채팅 도우미">
     <header class="chat-head">
       <div class="head-main">
         <strong>도우미</strong>
         <span class="muted small" v-if="status?.engine">{{ status.engine }}</span>
       </div>
       <button class="icon" type="button" title="새 대화" @click="reset" :disabled="busy">새 대화</button>
-      <button class="icon close" type="button" title="닫기" aria-label="닫기" @click="toggle">✕</button>
+      <button v-if="mobile" class="icon close" type="button" title="닫기" aria-label="닫기" @click="hide">✕</button>
+      <button v-else class="icon" type="button" title="접기" aria-label="도우미 접기" @click="hide">접기 ›</button>
     </header>
 
     <div class="context small" v-if="contextLabel">
@@ -241,18 +290,46 @@ onMounted(loadStatus);
   cursor: pointer;
 }
 
-.chat {
-  position: fixed;
+/* PC: 본문 옆 고정 칸. 창을 스크롤해도 화면 높이에 붙어 있다. */
+.chat,
+.rail {
+  position: sticky;
   top: 52px;
-  right: 0;
-  bottom: 0;
-  z-index: 1200;
-  width: 420px;
-  display: flex;
-  flex-direction: column;
+  flex: none;
+  height: calc(100vh - 52px);
   background: var(--surface);
   border-left: 1px solid var(--border);
-  box-shadow: -8px 0 24px rgba(20, 30, 50, 0.08);
+}
+
+.chat {
+  width: 380px;
+  display: flex;
+  flex-direction: column;
+}
+
+.rail {
+  width: 44px;
+}
+
+.rail-btn {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  border: none;
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.rail-text {
+  writing-mode: vertical-rl;
+  letter-spacing: 2px;
 }
 
 .chat-head {
@@ -541,12 +618,14 @@ onMounted(loadStatus);
     padding: 10px 14px;
   }
 
-  .chat {
-    top: 0;
+  /* 휴대폰: 본문 옆에 둘 자리가 없어 전체 화면 시트로 연다 */
+  .chat.sheet {
+    position: fixed;
+    inset: 0;
     width: 100%;
+    height: 100dvh;
     border-left: none;
     z-index: 2000;
-    height: 100dvh;
   }
 
   .chat-head {

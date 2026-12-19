@@ -501,7 +501,14 @@ onMounted(async () => {
   flex: 1;
 }
 
-@media (max-width: 1000px) {
+/* 본문 칸 폭 기준: 채팅을 펼치면 오른쪽 정보 칸을 먼저 줄이고, 더 좁으면 지도 아래로 내린다 */
+@container (max-width: 1100px) {
+  .panel {
+    width: 360px;
+  }
+}
+
+@container (max-width: 820px) {
   .map-page {
     height: auto;
   }

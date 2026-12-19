@@ -40,10 +40,12 @@ onUnmounted(() => window.clearTimeout(timer));
       <span class="badge" :class="status.phase === 'FAILED' ? 'danger' : 'warn'">{{ status.message }}</span>
     </div>
   </header>
-  <main>
-    <RouterView />
-  </main>
-  <ChatPanel />
+  <div class="shell">
+    <main>
+      <RouterView />
+    </main>
+    <ChatPanel />
+  </div>
 </template>
 
 <style scoped>
@@ -58,6 +60,18 @@ onUnmounted(() => window.clearTimeout(timer));
   height: 52px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+}
+
+.shell {
+  display: flex;
+  align-items: flex-start;
+}
+
+/* 채팅 칸만큼 좁아지므로 화면들은 창 폭 대신 이 칸의 폭을 보고 배치를 바꾼다(@container) */
+main {
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
 }
 
 .brand {
