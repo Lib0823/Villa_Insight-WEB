@@ -67,7 +67,7 @@ public class RedevelopmentNewsCollector {
     record Dong(String admCd, String sggNm, String admNm) {
     }
 
-    record News(String title, String link, String description, String stage, OffsetDateTime pubDate) {
+    public record News(String title, String link, String description, String stage, OffsetDateTime pubDate) {
     }
 
     /** 오래 안 본 동부터 돈다. 하루 상한에 닿으면 남은 동은 다음 실행으로 미룬다. */
@@ -151,31 +151,40 @@ public class RedevelopmentNewsCollector {
     }
 
     static Optional<News> toNews(JsonNode it, String admNm) {
-        String title = clean(it.path("title").asString(""));
-        String desc = clean(it.path("description").asString(""));
-        String text = title + " " + desc;
-        String core = admNm.replaceAll("(제?\\d+)?동$", "");
-        if (core.length() < 2 || !text.contains(core)) {
-            return Optional.empty();
-        }
-        String stage = WORDS.stream().filter(text::contains).findFirst().orElse(null);
-        if (stage == null) {
-            return Optional.empty();
-        }
-        OffsetDateTime pub;
-        try {
-            pub = OffsetDateTime.parse(it.path("pubDate").asString(""), RFC1123);
-        } catch (RuntimeException e) {
-            return Optional.empty();
-        }
-        if (pub.isBefore(OffsetDateTime.now().minusYears(1))) {
-            return Optional.empty();
-        }
         String link = it.path("originallink").asString("");
         if (link.isBlank()) {
             link = it.path("link").asString("");
         }
-        return link.isBlank() ? Optional.empty() : Optional.of(new News(title, link, desc, stageOf(text), pub));
+        return toNews(it.path("title").asString(""), it.path("description").asString(""), link,
+                it.path("pubDate").asString(""), admNm);
+    }
+
+    /** 제목·요약에 동 이름(숫자 뗀 "OO동")과 정비사업 단어가 함께 있고 최근 1년인 기사만. */
+    static Optional<News> toNews(String rawTitle, String rawDesc, String link, String pubDate, String admNm) {
+        String title = clean(rawTitle);
+        String desc = clean(rawDesc == null ? "" : rawDesc);
+        String text = title + " " + desc;
+        String core = admNm.replaceAll("(제?\\d+)?동$", "");
+        // "자양7구역", "압구정3구역"처럼 동 이름 뒤에 숫자가 붙는 구역 이름도 그 동으로 본다.
+        boolean named = !core.isEmpty() && (text.contains(core + "동") || text.contains(admNm)
+                || (core.length() >= 2 && java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(core) + "\\d")
+                        .matcher(text).find()));
+        if (!named) {
+            return Optional.empty();
+        }
+        if (WORDS.stream().noneMatch(text::contains)) {
+            return Optional.empty();
+        }
+        OffsetDateTime pub;
+        try {
+            pub = OffsetDateTime.parse(pubDate.trim(), RFC1123);
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+        if (pub.isBefore(OffsetDateTime.now().minusYears(1)) || link == null || link.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(new News(title, link.trim(), desc, stageOf(text), pub));
     }
 
     /** 기사에서 보이는 가장 앞선 단계. */
@@ -196,7 +205,7 @@ public class RedevelopmentNewsCollector {
                 .replace("&gt;", ">").replace("&apos;", "'").replace("&#39;", "'").trim();
     }
 
-    private static String cut(String s, int max) {
+    static String cut(String s, int max) {
         return s == null || s.length() <= max ? s : s.substring(0, max);
     }
 }

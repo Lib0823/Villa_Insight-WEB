@@ -4,6 +4,7 @@ import com.villainsight.geo.ParcelLocationService;
 import com.villainsight.poi.MartPriceCollector;
 import com.villainsight.price.OfficialPriceImporter;
 import com.villainsight.news.RedevelopmentNewsCollector;
+import com.villainsight.news.RssNewsCollector;
 import com.villainsight.poi.SeoulTransitCollector;
 import com.villainsight.supply.HousingPermitCollector;
 import com.villainsight.population.MoisPopulationCollector;
@@ -58,6 +59,7 @@ public class DataPipeline {
     private final MartPriceCollector martCollector;
     private final OfficialPriceImporter officialPriceImporter;
     private final RedevelopmentNewsCollector newsCollector;
+    private final RssNewsCollector rssNewsCollector;
 
     public IngestResult importBoundaries() {
         IngestResult result = runner.run("boundary", properties.boundary().geojsonPath(),
@@ -133,12 +135,17 @@ public class DataPipeline {
         return runner.run("mart", "seoul-necessities", martCollector::collect);
     }
 
-    /** 동별 재개발 추진 소식(live, 네이버 뉴스 검색, 하루 호출 상한 안에서). */
+    /** 동별 재개발 추진 소식(live): 언론사 RSS(키 없음) + 네이버 뉴스 검색(키 있으면, 하루 호출 상한 안에서). */
     public IngestResult collectNews() {
-        if (!newsCollector.available()) {
+        if (properties.isSampleMode()) {
             return IngestResult.of(0, 0);
         }
-        return runner.run("news", "naver-news", newsCollector::collect);
+        IngestResult rss = runner.run("news-rss", "press-rss", rssNewsCollector::collect);
+        if (!newsCollector.available()) {
+            return rss;
+        }
+        IngestResult naver = runner.run("news", "naver-news", newsCollector::collect);
+        return IngestResult.of(rss.fetched() + naver.fetched(), rss.affected() + naver.affected());
     }
 
     /** 신규 공급(live, 건축HUB 주택인허가 + 카카오 좌표). */
@@ -208,7 +215,7 @@ public class DataPipeline {
         if (martCollector.available() && !martCollector.hasData()) {
             tryRun("시장·마트 물가", this::collectMarts);
         }
-        if (newsCollector.available() && !newsCollector.hasData()) {
+        if (!properties.isSampleMode() && !newsCollector.hasData()) {
             tryRun("재개발 소식", this::collectNews);
         }
         if (supplyCollector.available() && !supplyCollector.hasData()) {
