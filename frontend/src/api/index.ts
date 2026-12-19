@@ -2,6 +2,8 @@ import { api } from './client';
 import type {
   AnalysisResult,
   AreaSummary,
+  ChatSession,
+  ChatStatus,
   ListingCreate,
   ListingItem,
   MapLayer,
@@ -13,6 +15,7 @@ import type {
   RegionTrend,
   RegulationReport,
   RuleCard,
+  ScreenContext,
   SearchCriteria,
   SimulationParams,
   SystemStatus,
@@ -79,4 +82,20 @@ export const watchApi = {
 
 export const adminApi = {
   status: () => api.get<SystemStatus>('/admin/status'),
+};
+
+export const chatApi = {
+  status: () => api.get<ChatStatus>('/chat/status'),
+  sessions: () => api.get<ChatSession[]>('/chat/sessions'),
+  create: () => api.post<ChatSession>('/chat/sessions'),
+  get: (id: string) => api.get<ChatSession>(`/chat/sessions/${id}`),
+  remove: (id: string) => api.del<void>(`/chat/sessions/${id}`),
+  /** SSE 응답을 그대로 돌려준다(utils/sse.ts 의 readSse 로 읽는다). */
+  send: (id: string, text: string, context: ScreenContext, signal?: AbortSignal) =>
+    fetch(`/api/chat/sessions/${id}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({ text, context }),
+      signal,
+    }),
 };

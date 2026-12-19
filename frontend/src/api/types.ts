@@ -460,3 +460,33 @@ export interface ZoneNotice {
   source: string;
   zoneNames: string[];
 }
+
+export interface ChatStatus {
+  available: boolean;
+  engine: string | null;
+  detail: string;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  tools: string[];
+  createdAt?: string;
+  /** 답을 만드는 중 */
+  pending?: boolean;
+  error?: string;
+}
+
+export interface ChatSession {
+  id: string;
+  title: string | null;
+  messages: ChatMessage[];
+}
+
+/** 채팅에 함께 보내는 "지금 보고 있는 화면" 요약 */
+export interface ScreenContext {
+  page: string;
+  title: string;
+  path: string;
+  [key: string]: unknown;
+}

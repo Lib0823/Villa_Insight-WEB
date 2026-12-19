@@ -16,6 +16,7 @@ public record AppProperties(
         Vworld vworld,
         SeoulOpenApi seoul,
         Web web,
+        Chat chat,
         Collect collect,
         Boundary boundary,
         Sample sample,
@@ -70,6 +71,19 @@ public record AppProperties(
 
         public boolean authEnabled() {
             return authPassword != null && !authPassword.isBlank();
+        }
+    }
+
+    /**
+     * 서비스 안 채팅. engine 이 claude-code 면 이 PC 의 Claude Code(사용자 계정)를 띄워 답한다. none 이면 끈다.
+     * claudeCommand 를 비우면 PATH 와 흔한 설치 위치에서 찾는다. allowRemote 가 false 면 터널 등 외부에서 온 채팅은 막는다
+     * (로그인을 켜 둔 경우는 허용).
+     */
+    public record Chat(String engine, String claudeCommand, String model, int maxTurns, int timeoutSeconds,
+                       int maxConcurrent, boolean allowRemote) {
+
+        public boolean enabled() {
+            return "claude-code".equalsIgnoreCase(engine);
         }
     }
 

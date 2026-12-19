@@ -66,6 +66,18 @@ app:
     # 외부에 열 때 쓰는 로그인. 비밀번호가 비어 있으면 로그인 없이 열린다(로컬 개발).
     auth-user: ${APP_AUTH_USER:villa}
     auth-password: ${APP_AUTH_PASSWORD:}
+  chat:
+    # claude-code: 이 PC 의 Claude Code 로 답한다(별도 API 키 없음, 사용자 Claude 계정 사용). none: 채팅 끔
+    engine: ${CHAT_ENGINE:claude-code}
+    # 비우면 PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin, ~/.claude/local 순서로 찾는다
+    claude-command: ${CLAUDE_EXE_COMMAND:}
+    # 비우면 Claude Code 기본 모델
+    model: ${CHAT_MODEL:}
+    max-turns: 12
+    timeout-seconds: 180
+    max-concurrent: 2
+    # 터널 등 외부 주소로 들어온 채팅 허용 여부(로그인을 켜면 이 값과 상관없이 허용)
+    allow-remote: ${CHAT_ALLOW_REMOTE:false}
   seoul:
     # 서울 열린데이터광장(data.seoul.go.kr) 인증키
     api-key: ${SEOUL_OPEN_API_KEY:}

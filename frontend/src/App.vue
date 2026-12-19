@@ -4,6 +4,7 @@ import { RouterLink, RouterView } from 'vue-router';
 import { adminApi } from '@/api';
 import type { SystemStatus } from '@/api/types';
 import { useAlertStore } from '@/stores/alerts';
+import ChatPanel from '@/components/ChatPanel.vue';
 
 const alerts = useAlertStore();
 const status = ref<SystemStatus | null>(null);
@@ -42,6 +43,7 @@ onUnmounted(() => window.clearTimeout(timer));
   <main>
     <RouterView />
   </main>
+  <ChatPanel />
 </template>
 
 <style scoped>

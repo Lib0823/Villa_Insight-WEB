@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { regionApi, watchApi } from '@/api';
 import type { AlertView, RegionSummary, WatchOverview } from '@/api/types';
 import TrendChart from '@/components/TrendChart.vue';
 import { useAlertStore } from '@/stores/alerts';
+import { useScreenStore } from '@/stores/screen';
+import { watchContext } from '@/utils/screenContext';
 import { formatDate, formatManwon, formatNumber, formatPercent, formatRatio } from '@/utils/format';
 
 const router = useRouter();
@@ -96,6 +98,18 @@ async function deleteSearch(id: number) {
 }
 
 onMounted(load);
+
+const screen = useScreenStore();
+watch(
+  data,
+  () =>
+    screen.set('watch', '내 관심', data.value ? watchContext(data.value) : {}, [
+      '관심 동들을 비교해서 정리해줘',
+      '관심 매물 중 먼저 볼 만한 건 뭐야?',
+      '새 알림이 무슨 뜻이야?',
+    ]),
+  { immediate: true },
+);
 </script>
 
 <template>

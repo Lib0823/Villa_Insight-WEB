@@ -5,6 +5,8 @@ import { listingApi, watchApi } from '@/api';
 import type { AnalysisResult, RiskStatus, SimulationParams } from '@/api/types';
 import RiskBadge from '@/components/RiskBadge.vue';
 import ScoreBar from '@/components/ScoreBar.vue';
+import { listingContext } from '@/utils/screenContext';
+import { useScreenStore } from '@/stores/screen';
 import { formatDate, formatManwon, formatNumber, formatPercent, formatRatio } from '@/utils/format';
 
 const props = defineProps<{ id: string }>();
@@ -75,6 +77,23 @@ function toggleCheck(i: number) {
 
 onMounted(load);
 watch(listingId, load);
+
+const screen = useScreenStore();
+watch(
+  [data, params],
+  () => {
+    if (!data.value) {
+      screen.set('listing', '매물 분석', { listingId: listingId.value });
+      return;
+    }
+    screen.set('listing', '매물 분석', listingContext(data.value, { ...params }), [
+      '이 매물 판정이 왜 이렇게 나왔어?',
+      '적정 매수가랑 공시가 배수를 쉽게 설명해줘',
+      '계약 전에 내가 직접 확인해야 할 위험은 뭐야?',
+    ]);
+  },
+  { immediate: true, deep: true },
+);
 </script>
 
 <template>

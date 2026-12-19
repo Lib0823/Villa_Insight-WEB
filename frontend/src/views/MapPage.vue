@@ -27,6 +27,8 @@ import RegionPanel from '@/components/RegionPanel.vue';
 import StatsStrip from '@/components/StatsStrip.vue';
 import { SCORE_GRADIENT } from '@/utils/mapPalette';
 import { isMobile } from '@/utils/viewport';
+import { mapContext, regionSnapshot } from '@/utils/screenContext';
+import { useScreenStore } from '@/stores/screen';
 
 const SIDO = '11';
 /** 동 바탕색을 끈 상태. 행정동은 경계선만 보인다. */
@@ -191,6 +193,33 @@ function onCreated(item: ListingItem) {
 
 watch(layer, loadValues);
 watch(visibleLayers, loadZones);
+
+// 채팅이 "지금 보고 있는 화면"을 알 수 있게 요약을 올린다.
+const screen = useScreenStore();
+watch(
+  [detail, zoneHits, regionNotices, tab, layer, visibleLayers, summary, listings, sggFilter],
+  () => {
+    const region = detail.value && selected.value ? regionSnapshot(detail.value, zoneHits.value, regionNotices.value) : null;
+    const name = detail.value?.region.admNm;
+    screen.set(
+      'map',
+      '지도',
+      mapContext({
+        tab: tab.value,
+        layerLabel: layer.value === NO_FILL ? '색칠 없음' : (layers.value.find((l) => l.code === layer.value)?.label ?? layer.value),
+        visibleZoneLayers: [...visibleLayers.value].map((c) => zoneLayerMap.value[c]?.label ?? c),
+        summary: summary.value,
+        region,
+        sggFilter: sggFilter.value,
+        listings: tab.value === 'listings' ? listings.value : undefined,
+      }),
+      region
+        ? [`${name} 점수가 왜 이렇게 나왔어?`, `${name}에 걸린 구역·규제가 무슨 뜻이야?`, `${name}이 비슷한 동들보다 나은 점과 아쉬운 점은?`]
+        : ['지금 지도 색은 무엇을 뜻해?', '추천 순위 1위 동은 왜 1위야?', '초보가 빌라 동네 고를 때 어떤 점수를 먼저 봐야 해?'],
+    );
+  },
+  { immediate: true, deep: false },
+);
 
 onMounted(async () => {
   await loadBase();

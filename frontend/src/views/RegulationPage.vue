@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { regionApi, regulationApi } from '@/api';
 import type { Profile, RegionSummary, RegulationReport, RuleCard } from '@/api/types';
 import { formatManwon } from '@/utils/format';
+import { regulationContext } from '@/utils/screenContext';
+import { useScreenStore } from '@/stores/screen';
 
 const profile = ref<Profile | null>(null);
 const report = ref<RegulationReport | null>(null);
@@ -82,6 +84,18 @@ function severityClass(s: string) {
 }
 
 onMounted(load);
+
+const screen = useScreenStore();
+watch(
+  [profile, report],
+  () =>
+    screen.set('regulations', '세금·규제', regulationContext(profile.value, report.value), [
+      '내 조건이면 취득세가 얼마나 나와?',
+      '부딪히는 계획이 무슨 뜻이야?',
+      '오피스텔을 가지고 있으면 빌라 살 때 뭐가 달라져?',
+    ]),
+  { immediate: true },
+);
 </script>
 
 <template>

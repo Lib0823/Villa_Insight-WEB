@@ -36,7 +36,8 @@ public class BasicAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return "/actuator/health".equals(request.getRequestURI());
+        // /mcp 는 서버가 띄운 Claude Code 전용이고 자체 토큰으로 막는다(McpEndpoint).
+        return "/actuator/health".equals(request.getRequestURI()) || "/mcp".equals(request.getRequestURI());
     }
 
     @Override
