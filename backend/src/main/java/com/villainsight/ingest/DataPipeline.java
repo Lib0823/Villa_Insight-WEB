@@ -1,5 +1,9 @@
 package com.villainsight.ingest;
 
+import com.villainsight.poi.SeoulTransitCollector;
+import com.villainsight.population.MoisPopulationCollector;
+import java.util.function.Supplier;
+
 import com.villainsight.common.config.AppProperties;
 import com.villainsight.region.application.BoundaryImporter;
 import com.villainsight.region.application.RegionResolver;
@@ -42,6 +46,8 @@ public class DataPipeline {
     private final TradeIngestService tradeIngestService;
     private final ScoreService scoreService;
     private final ApplicationEventPublisher events;
+    private final SeoulTransitCollector transitCollector;
+    private final MoisPopulationCollector populationCollector;
 
     public IngestResult importBoundaries() {
         IngestResult result = runner.run("boundary", properties.boundary().geojsonPath(),
@@ -84,6 +90,22 @@ public class DataPipeline {
         return zoneSourceCollector.collect();
     }
 
+    /** 지하철역·버스 정류장(live, 서울 열린데이터광장 키). */
+    public IngestResult collectPois() {
+        if (!transitCollector.available()) {
+            return IngestResult.of(0, 0);
+        }
+        return runner.run("poi", "seoul-transit", transitCollector::collect);
+    }
+
+    /** 행정동 인구·세대·1인 세대(live, 공공데이터포털 행정안전부 주민등록 통계). */
+    public IngestResult collectPopulation() {
+        if (!populationCollector.available()) {
+            return IngestResult.of(0, 0);
+        }
+        return runner.run("population", "mois", populationCollector::collect);
+    }
+
     public IngestResult collectTrades(List<TradeKind> kinds) {
         OffsetDateTime since = OffsetDateTime.now();
         IngestResult result = runner.run("trade", kinds.toString(), () -> tradeIngestService.collect(kinds));
@@ -122,7 +144,22 @@ public class DataPipeline {
         if (!properties.isSampleMode() && !zoneSourceCollector.hasData()) {
             collectNotices();
         }
+        if (transitCollector.available() && !transitCollector.hasData()) {
+            tryRun("교통 POI", this::collectPois);
+        }
+        if (populationCollector.available() && !populationCollector.hasData()) {
+            tryRun("인구·세대", this::collectPopulation);
+        }
         collectAllTrades();
         recomputeScores();
+    }
+
+    /** 부가 데이터는 실패해도(예: API 미신청) 실거래·점수 단계는 계속한다. */
+    private void tryRun(String name, Supplier<IngestResult> step) {
+        try {
+            step.get();
+        } catch (RuntimeException e) {
+            log.warn("{} 수집 실패, 건너뜁니다: {}", name, e.getMessage());
+        }
     }
 }
