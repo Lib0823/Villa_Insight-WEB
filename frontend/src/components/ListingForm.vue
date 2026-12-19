@@ -52,7 +52,7 @@ async function submit() {
       <label><input type="radio" :value="false" v-model="form.clip" /> 내 매물 (중개사 연락·임장)</label>
       <label><input type="radio" :value="true" v-model="form.clip" /> 클립 (다른 사이트 매물 한 건)</label>
     </div>
-    <input v-model="form.address" placeholder="지번 주소 예) 서울특별시 관악구 인헌동 123-4" />
+    <input v-model="form.address" placeholder="지번·도로명 주소 아무거나 예) 관악구 인헌동 123-4, 남부순환로 1820" />
     <div class="row">
       <input v-model="form.buildingName" placeholder="건물명 (선택)" style="flex: 1" />
       <input v-model.number="form.exclusiveArea" type="number" step="0.01" placeholder="전용㎡" style="width: 90px" />

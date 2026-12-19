@@ -313,7 +313,7 @@ onMounted(async () => {
           <div v-else class="card">
             <div class="row" style="justify-content: space-between">
               <h3>{{ detail ? `${detail.region.admNm} 매물` : '공매·공고·내 매물' }}</h3>
-              <button class="small" @click="showForm = !showForm">+ 직접 등록·클립</button>
+              <button class="small" @click="showForm = !showForm">+ 주소로 바로 분석</button>
             </div>
             <ListingForm
               v-if="showForm"

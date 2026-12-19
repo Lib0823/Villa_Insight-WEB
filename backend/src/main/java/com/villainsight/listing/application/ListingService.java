@@ -33,6 +33,7 @@ public class ListingService {
 
     private final ListingRepository repository;
     private final AddressParser addressParser;
+    private final com.villainsight.geo.KakaoGeocoder kakaoGeocoder;
     private final RegionResolver regionResolver;
     private final RegionRepository regionRepository;
     private final JdbcTemplate jdbc;
@@ -60,11 +61,22 @@ public class ListingService {
 
     @Transactional
     public ListingItem create(ListingCreate c) {
-        var parsed = addressParser.parse(c.address())
-                .orElseThrow(() -> new IllegalArgumentException("주소에서 시·군·구를 찾지 못했습니다: " + c.address()));
-        String admCd = parsed.umdNm() == null ? null : regionResolver.resolve(parsed.sggCd(), parsed.umdNm()).orElse(null);
+        var kakao = kakaoGeocoder.resolve(c.address());
+        var parsed = kakao.map(k -> new AddressParser.ParsedAddress(k.sggCd(), sggName(k.sggCd()), k.umdNm(), k.jibun()))
+                .or(() -> addressParser.parse(c.address()))
+                .orElseThrow(() -> new IllegalArgumentException("주소를 찾지 못했습니다: " + c.address()));
+        String admCd = kakao.flatMap(k -> admAt(k.lng(), k.lat()))
+                .orElseGet(() -> parsed.umdNm() == null ? null
+                        : regionResolver.resolve(parsed.sggCd(), parsed.umdNm()).orElse(null));
         Region region = admCd == null ? null : regionRepository.findById(admCd).orElse(null);
-        Map<String, Object> building = buildingAt(parsed.sggCd(), parsed.umdNm(), parsed.jibun());
+        Map<String, Object> building = new java.util.HashMap<>(buildingAt(parsed.sggCd(), parsed.umdNm(), parsed.jibun()));
+        kakao.ifPresent(k -> {
+            building.putIfAbsent("lat", k.lat());
+            building.putIfAbsent("lng", k.lng());
+            if (k.buildingName() != null) {
+                building.putIfAbsent("name", k.buildingName());
+            }
+        });
         ListingSource source = c.clip() ? ListingSource.CLIP : ListingSource.MANUAL;
         String title = (c.clip() ? "[클립] " : "") + parsed.sggNm() + " " + nvl(parsed.umdNm(), "") + " "
                 + nvl(c.buildingName(), nvl((String) building.get("name"), ""));
@@ -157,7 +169,36 @@ public class ListingService {
                 SELECT name, extract(year FROM approval_date)::int AS build_year, lat, lng
                 FROM building WHERE sgg_cd = ? AND umd_nm = ? AND jibun = ?
                 """, sggCd, umdNm, jibun);
-        return rows.isEmpty() ? Map.of() : rows.getFirst();
+        if (!rows.isEmpty()) {
+            return rows.getFirst();
+        }
+        // 건축물대장이 없으면 같은 지번 실거래(건물명·건축연도)와 지번 좌표로 채운다.
+        List<Map<String, Object>> trades = jdbc.queryForList("""
+                SELECT (SELECT building_name FROM real_trade t WHERE t.sgg_cd = ? AND t.umd_nm = ? AND t.jibun = ?
+                          AND building_name IS NOT NULL AND building_name <> '' ORDER BY deal_date DESC LIMIT 1) AS name,
+                       (SELECT max(build_year) FROM real_trade t WHERE t.sgg_cd = ? AND t.umd_nm = ? AND t.jibun = ?
+                          AND build_year > 0) AS build_year,
+                       p.lat, p.lng
+                FROM (SELECT 1) one LEFT JOIN parcel_point p ON p.sgg_cd = ? AND p.umd_nm = ? AND p.jibun = ? AND p.found
+                """, sggCd, umdNm, jibun, sggCd, umdNm, jibun, sggCd, umdNm, jibun);
+        Map<String, Object> m = new java.util.HashMap<>();
+        trades.getFirst().forEach((k, v) -> {
+            if (v != null) {
+                m.put(k, v);
+            }
+        });
+        return m;
+    }
+
+    private java.util.Optional<String> admAt(double lng, double lat) {
+        return jdbc.query("""
+                SELECT adm_cd FROM region WHERE ST_Contains(geom, ST_SetSRID(ST_MakePoint(?, ?), 4326)) LIMIT 1
+                """, rs -> rs.next() ? java.util.Optional.of(rs.getString(1)) : java.util.Optional.<String>empty(), lng, lat);
+    }
+
+    private String sggName(String sggCd) {
+        List<String> names = jdbc.queryForList("SELECT sgg_nm FROM region WHERE sgg_cd = ? LIMIT 1", String.class, sggCd);
+        return names.isEmpty() ? "" : names.getFirst();
     }
 
     private Set<String> watchedIds() {
