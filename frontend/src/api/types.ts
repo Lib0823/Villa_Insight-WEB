@@ -297,7 +297,28 @@ export interface AnalysisResult {
     siteArea: number | null;
     estimatedLandShare: number | null;
   } | null;
+  buildingMarket: {
+    salePpm2: number | null;
+    saleCount: number;
+    jeonsePpm2: number | null;
+    jeonseCount: number;
+    jeonseRatio: number | null;
+    dongJeonseRatio: number | null;
+    estimatedPrice: number | null;
+    expectedJeonse: number | null;
+    askingVsEstimate: number | null;
+    lastSaleDate: string | null;
+    comment: string;
+  } | null;
   tradeHistory: { dealDate: string; area: number; floor: number | null; price: number; cancelled: boolean }[];
+  rentHistory: {
+    dealDate: string;
+    area: number;
+    floor: number | null;
+    deposit: number;
+    monthlyRent: number;
+    cancelled: boolean;
+  }[];
   comparisons: { label: string; ppm2: number; ratioToThis: number }[];
   simulation: Simulation;
   fieldChecklist: string[];

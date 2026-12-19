@@ -17,7 +17,9 @@ public record AnalysisResult(
         java.util.Map<String, String> manualChecks,
         LiquidityScore liquidity,
         BuildingInfo building,
+        BuildingMarketView buildingMarket,
         List<TradeHistory> tradeHistory,
+        List<RentHistory> rentHistory,
         List<Comparison> comparisons,
         Simulation simulation,
         List<String> fieldChecklist,
@@ -32,6 +34,20 @@ public record AnalysisResult(
     public record BuildingInfo(String name, String mainUse, LocalDate approvalDate, Integer groundFloors,
                                Integer undergroundFloors, Integer households, Integer parkingSpaces, Integer elevators,
                                Double siteArea, Double estimatedLandShare) {
+    }
+
+    /**
+     * 같은 건물 시세와 전세가율. estimatedPrice 는 같은 건물 매매 ㎡당 중위 × 이 매물 전용면적,
+     * expectedJeonse 는 그 전세 ㎡당 중위 × 전용면적. 표본이 적으면 basis 가 알려 준다.
+     */
+    public record BuildingMarketView(Double salePpm2, int saleCount, Double jeonsePpm2, int jeonseCount,
+                                     Double jeonseRatio, Double dongJeonseRatio, Long estimatedPrice,
+                                     Long expectedJeonse, Double askingVsEstimate, java.time.LocalDate lastSaleDate,
+                                     String comment) {
+    }
+
+    public record RentHistory(LocalDate dealDate, BigDecimal area, Integer floor, Long deposit, Long monthlyRent,
+                              boolean cancelled) {
     }
 
     public record TradeHistory(LocalDate dealDate, BigDecimal area, Integer floor, Long price, boolean cancelled) {

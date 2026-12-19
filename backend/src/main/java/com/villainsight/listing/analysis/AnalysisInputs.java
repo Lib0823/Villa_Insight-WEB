@@ -23,6 +23,8 @@ public record AnalysisInputs(
         // 주변·동 시세
         Double nearbyMedianPpm2,
         int nearbyTradeCount,
+        // 같은 건물(지번) 실거래. 없으면 null
+        BuildingMarket buildingMarket,
         Double dongMedianPpm2,
         Double dongOldBuildingPpm2,
         Double dongJeonseRatio,
@@ -42,6 +44,28 @@ public record AnalysisInputs(
     public record BuildingFacts(String name, String mainUse, LocalDate approvalDate, int groundFloors,
                                 int undergroundFloors, int households, int parkingSpaces, int elevators,
                                 double siteArea, double totalUnitArea, double slopePercent, boolean floodHistory) {
+    }
+
+    /**
+     * 같은 지번 건물의 실거래 요약. 매매는 최근 3년, 전세는 최근 2년(월세 0).
+     * jeonseRatio 는 전세 ㎡당 중위 / 매매 ㎡당 중위.
+     */
+    public record BuildingMarket(Double salePpm2, int saleCount, Double jeonsePpm2, int jeonseCount,
+                                 Double monthlyRentPpm2, int monthlyCount, java.time.LocalDate lastSaleDate) {
+
+        public Double jeonseRatio() {
+            return salePpm2 == null || jeonsePpm2 == null || salePpm2 == 0 ? null : jeonsePpm2 / salePpm2;
+        }
+    }
+
+    /** 전세가율: 같은 건물 매매·전세가 각 2건 이상이면 건물 값, 아니면 동 값. */
+    public Double effectiveJeonseRatio() {
+        return jeonseRatioFromBuilding() ? buildingMarket.jeonseRatio() : dongJeonseRatio;
+    }
+
+    public boolean jeonseRatioFromBuilding() {
+        return buildingMarket != null && buildingMarket.saleCount() >= 2 && buildingMarket.jeonseCount() >= 2
+                && buildingMarket.jeonseRatio() != null;
     }
 
     public record ZoneFacts(String name, String zoneType, String stage, LocalDate rightsBaseDate) {
