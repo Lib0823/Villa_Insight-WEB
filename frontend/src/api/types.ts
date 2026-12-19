@@ -263,8 +263,21 @@ export interface Simulation {
   netProfit: number;
   totalReturnPercent: number;
   schedule: { month: number; label: string; detail: string }[];
-  years: { year: number; phase: string; interest: number; rentIncome: number; net: number; warning: boolean }[];
+  years: {
+    year: number;
+    phase: string;
+    interest: number;
+    rentIncome: number;
+    holdingTax: number;
+    net: number;
+    warning: boolean;
+  }[];
   warnings: string[];
+  gapMode: boolean;
+  annualPropertyTax: number;
+  totalHoldingTax: number;
+  capitalGainsBasis: string;
+  annualizedReturnPercent: number;
 }
 
 export interface AnalysisResult {
@@ -333,6 +346,7 @@ export interface SimulationParams {
   rentDeposit?: number;
   monthlyRent?: number;
   appreciation?: number;
+  gap?: boolean;
 }
 
 export interface Option {

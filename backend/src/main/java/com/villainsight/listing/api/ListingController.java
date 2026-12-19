@@ -64,8 +64,10 @@ public class ListingController {
                                    @RequestParam(required = false) Double rate,
                                    @RequestParam(required = false) Long rentDeposit,
                                    @RequestParam(required = false) Long monthlyRent,
-                                   @RequestParam(required = false) Double appreciation) {
-        return analysisService.analyze(id, new SimulationRequest(price, ltv, rate, rentDeposit, monthlyRent, appreciation));
+                                   @RequestParam(required = false) Double appreciation,
+                                   @RequestParam(required = false) Boolean gap) {
+        return analysisService.analyze(id,
+                new SimulationRequest(price, ltv, rate, rentDeposit, monthlyRent, appreciation, gap));
     }
 
     @Operation(summary = "수동 리스크 항목 결과 기록 (PASS / CAUTION / BLOCK, 빈 값은 확인 필요)")

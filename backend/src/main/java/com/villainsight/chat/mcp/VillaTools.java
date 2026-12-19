@@ -104,7 +104,7 @@ public class VillaTools {
                         a.has("maxPrice") ? (long) number(a, "maxPrice", 0) : null, (int) number(a, "limit", 20)));
         add("get_listing_analysis", "매물 분석: 판정, 리스크 체크, 빌라 점수, 공시가 배수·적정 매수가, 6년 보유 시뮬레이션.",
                 schema(Map.of("listingId", num("매물 id")), List.of("listingId")),
-                a -> listings.analysis((long) number(a, "listingId", 0), null, null, null, null, null, null));
+                a -> listings.analysis((long) number(a, "listingId", 0), null, null, null, null, null, null, null));
         add("get_watch_overview", "사용자가 관심 저장한 동·빌라, 저장한 검색 조건, 비교 목록.",
                 schema(Map.of(), List.of()), a -> watch.overview());
         add("get_profile", "사용자 조건(보유 주택, 오피스텔 처분 계획, 매수 예산, 보유 계획, 생애최초, 소득).",
