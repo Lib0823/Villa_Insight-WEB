@@ -50,6 +50,58 @@ public class KakaoGeocoder {
         return search(URL + "?analyze_type=exact&size=1&query=", address);
     }
 
+    /**
+     * 지번·도로명 어느 쪽이든 받아 지번 필지로 바꾼다. bCode 는 법정동 코드 10자리,
+     * jibun 은 실거래 형식("본번-부번", 부번 0이면 본번만).
+     */
+    public record Parcel(String sggCd, String umdNm, String jibun, String jibunAddress, String roadAddress,
+                         String buildingName, double lng, double lat, String hCode) {
+    }
+
+    public Optional<Parcel> resolve(String address) {
+        if (!available() || address == null || address.isBlank()) {
+            return Optional.empty();
+        }
+        URI uri = URI.create(URL + "?size=1&query=" + URLEncoder.encode(address.trim(), StandardCharsets.UTF_8));
+        try {
+            String body = restClient.get().uri(uri).header("Authorization", "KakaoAK " + config.restApiKey())
+                    .retrieve().body(String.class);
+            return parseParcel(mapper, body);
+        } catch (RestClientResponseException e) {
+            log.debug("카카오 주소 변환 실패 {}: {}", address, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    static Optional<Parcel> parseParcel(JsonMapper mapper, String body) {
+        JsonNode doc = mapper.readTree(body).path("documents").path(0);
+        JsonNode addr = doc.path("address");
+        String bCode = addr.path("b_code").asString("");
+        String main = addr.path("main_address_no").asString("");
+        if (doc.isMissingNode() || bCode.length() < 5 || main.isBlank() || "Y".equals(addr.path("mountain_yn").asString(""))) {
+            return Optional.empty();
+        }
+        try {
+            String sub = addr.path("sub_address_no").asString("");
+            int subNo = sub.isBlank() ? 0 : Integer.parseInt(sub);
+            String jibun = Integer.parseInt(main) + (subNo > 0 ? "-" + subNo : "");
+            String umd = addr.path("region_3depth_name").asString("").trim();
+            JsonNode road = doc.path("road_address");
+            String hCode = addr.path("h_code").asString("");
+            return Optional.of(new Parcel(bCode.substring(0, 5), umd, jibun, addr.path("address_name").asString(""),
+                    road.isMissingNode() || road.isNull() ? null : road.path("address_name").asString(null),
+                    road.isMissingNode() || road.isNull() ? null : blankToNull(road.path("building_name").asString("")),
+                    Double.parseDouble(doc.path("x").asString("")), Double.parseDouble(doc.path("y").asString("")),
+                    hCode.isBlank() ? null : hCode));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s;
+    }
+
     /** 장소 이름 검색(예: "용산구 용문시장"). 첫 결과의 좌표. */
     public Optional<Point> place(String keyword) {
         return search(KEYWORD_URL + "?size=1&query=", keyword);
