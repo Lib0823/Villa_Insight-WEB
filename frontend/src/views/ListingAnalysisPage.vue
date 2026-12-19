@@ -247,6 +247,7 @@ watch(
           <label>임대 보증금(만)<input v-model.number="params.rentDeposit" type="number" :placeholder="String(data.simulation.rentDeposit)" /></label>
           <label>월세(만)<input v-model.number="params.monthlyRent" type="number" :placeholder="String(data.simulation.monthlyRent)" /></label>
           <label>연 상승률(%)<input v-model.number="params.appreciation" type="number" step="0.1" :placeholder="data.simulation.annualAppreciation.toFixed(1)" /></label>
+          <label class="gap-toggle"><input v-model="params.gap" type="checkbox" @change="load" /> 전세 끼고 사기(갭투자)</label>
           <div class="row">
             <button class="primary" type="submit" :disabled="loading">다시 계산</button>
             <button type="button" @click="resetSimulation">기본값</button>
@@ -267,13 +268,15 @@ watch(
           </table>
           <table class="small">
             <tbody>
-              <tr><td class="muted">임대 조건</td><td class="num">{{ formatManwon(data.simulation.rentDeposit) }} / 월 {{ data.simulation.monthlyRent }}만</td></tr>
+              <tr><td class="muted">{{ data.simulation.gapMode ? '전세 보증금' : '임대 조건' }}</td><td class="num">{{ formatManwon(data.simulation.rentDeposit) }}<template v-if="!data.simulation.gapMode || data.simulation.monthlyRent"> / 월 {{ data.simulation.monthlyRent }}만</template></td></tr>
+              <tr><td class="muted">재산세 (첫해 / 6년)</td><td class="num">{{ formatManwon(data.simulation.annualPropertyTax) }} / {{ formatManwon(data.simulation.totalHoldingTax) }}</td></tr>
               <tr><td><b>임대 기간 연 수익률</b></td><td class="num"><b>{{ formatPercent(data.simulation.rentalYieldPercent) }}</b></td></tr>
               <tr><td class="muted">6년 뒤 매도가 (연 {{ data.simulation.annualAppreciation.toFixed(1) }}%)</td><td class="num">{{ formatManwon(data.simulation.salePrice) }}</td></tr>
               <tr><td class="muted">양도차익</td><td class="num">{{ formatManwon(data.simulation.capitalGain) }}</td></tr>
-              <tr><td class="muted">양도세 {{ data.simulation.exemptionEligible ? '(비과세)' : '(추정)' }}</td><td class="num">{{ formatManwon(data.simulation.capitalGainsTax) }}</td></tr>
-              <tr><td><b>순이익 (이자·임대료 반영)</b></td><td class="num"><b>{{ formatManwon(data.simulation.netProfit) }}</b></td></tr>
-              <tr><td class="muted">투입 현금 대비</td><td class="num">{{ formatPercent(data.simulation.totalReturnPercent) }}</td></tr>
+              <tr><td class="muted">양도세</td><td class="num">{{ formatManwon(data.simulation.capitalGainsTax) }}</td></tr>
+              <tr><td colspan="2" class="muted">{{ data.simulation.capitalGainsBasis }}</td></tr>
+              <tr><td><b>세후 순이익 (이자·임대료·보유세 반영)</b></td><td class="num"><b>{{ formatManwon(data.simulation.netProfit) }}</b></td></tr>
+              <tr><td class="muted">투입 현금 대비 / 연환산</td><td class="num">{{ formatPercent(data.simulation.totalReturnPercent) }} / {{ formatPercent(data.simulation.annualizedReturnPercent) }}</td></tr>
             </tbody>
           </table>
         </div>
@@ -284,12 +287,13 @@ watch(
           </li>
         </ol>
         <table class="small">
-          <thead><tr><th>연차</th><th>단계</th><th class="num">이자</th><th class="num">임대료</th><th class="num">순현금</th></tr></thead>
+          <thead><tr><th>연차</th><th>단계</th><th class="num">이자</th><th class="num">임대료</th><th class="num">재산세</th><th class="num">순현금</th></tr></thead>
           <tbody>
             <tr v-for="y in data.simulation.years" :key="y.year" :class="{ red: y.warning }">
               <td>{{ y.year }}년차</td><td>{{ y.phase }}</td>
               <td class="num">{{ formatManwon(y.interest) }}</td>
               <td class="num">{{ formatManwon(y.rentIncome) }}</td>
+              <td class="num">{{ formatManwon(y.holdingTax) }}</td>
               <td class="num">{{ formatManwon(y.net) }}</td>
             </tr>
           </tbody>
@@ -507,5 +511,11 @@ tr.cancelled td {
   .bm-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+.sim-form .gap-toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 </style>
