@@ -28,6 +28,7 @@ public class AnalysisInputLoader {
     private final RegulatedAreaService regulatedAreaService;
     private final AppProperties properties;
     private final Json json;
+    private final com.villainsight.building.BuildingRegisterClient buildingRegister;
 
     public AnalysisInputs load(Listing l, Long priceOverride) {
         if (l.getExclusiveArea() == null) {
@@ -103,6 +104,19 @@ public class AnalysisInputLoader {
         if (l.getJibun() == null || l.getUmdNm() == null) {
             return null;
         }
+        BuildingFacts found = buildingRow(l);
+        if (found == null && buildingRegister.available()) {
+            String address = l.getAddress() != null && !l.getAddress().isBlank() ? l.getAddress()
+                    : jdbc.queryForList("SELECT sido_nm || ' ' || sgg_nm FROM region WHERE sgg_cd = ? LIMIT 1",
+                            String.class, l.getSggCd()).stream().findFirst().orElse("") + " " + l.getUmdNm() + " " + l.getJibun();
+            if (buildingRegister.fetchAndStore(address, l.getSggCd(), l.getUmdNm(), l.getJibun())) {
+                found = buildingRow(l);
+            }
+        }
+        return found;
+    }
+
+    private BuildingFacts buildingRow(Listing l) {
         List<BuildingFacts> rows = jdbc.query("""
                 SELECT b.*, (SELECT coalesce(sum(o.exclusive_area), 0) FROM official_price o
                              WHERE o.sgg_cd = b.sgg_cd AND o.umd_nm = b.umd_nm AND o.jibun = b.jibun

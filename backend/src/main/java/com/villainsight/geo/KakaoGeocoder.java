@@ -55,7 +55,7 @@ public class KakaoGeocoder {
      * jibun 은 실거래 형식("본번-부번", 부번 0이면 본번만).
      */
     public record Parcel(String sggCd, String umdNm, String jibun, String jibunAddress, String roadAddress,
-                         String buildingName, double lng, double lat, String hCode) {
+                         String buildingName, double lng, double lat, String hCode, String bCode) {
     }
 
     public Optional<Parcel> resolve(String address) {
@@ -92,7 +92,7 @@ public class KakaoGeocoder {
                     road.isMissingNode() || road.isNull() ? null : road.path("address_name").asString(null),
                     road.isMissingNode() || road.isNull() ? null : blankToNull(road.path("building_name").asString("")),
                     Double.parseDouble(doc.path("x").asString("")), Double.parseDouble(doc.path("y").asString("")),
-                    hCode.isBlank() ? null : hCode));
+                    hCode.isBlank() ? null : hCode, bCode));
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
