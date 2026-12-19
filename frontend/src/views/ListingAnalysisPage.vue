@@ -297,6 +297,35 @@ watch(
         <div class="sample-note">법률·세무 자문이 아닙니다. 계약 전 세무사·은행에 확인하세요.</div>
       </div>
 
+      <div class="card" v-if="data.buildingMarket">
+        <h3>같은 건물 시세와 전세가율</h3>
+        <div class="bm-grid">
+          <div>
+            <div class="muted small">이 면적 추정 시세</div>
+            <div class="bm-val">{{ data.buildingMarket.estimatedPrice ? formatManwon(data.buildingMarket.estimatedPrice) : '-' }}</div>
+            <div class="muted small">매매 {{ data.buildingMarket.saleCount }}건 · 최근 3년</div>
+          </div>
+          <div>
+            <div class="muted small">호가 / 추정 시세</div>
+            <div class="bm-val">{{ data.buildingMarket.askingVsEstimate ? formatNumber(data.buildingMarket.askingVsEstimate, 2) + '배' : '-' }}</div>
+            <div class="muted small">마지막 매매 {{ data.buildingMarket.lastSaleDate ?? '-' }}</div>
+          </div>
+          <div>
+            <div class="muted small">예상 전세금</div>
+            <div class="bm-val">{{ data.buildingMarket.expectedJeonse ? formatManwon(data.buildingMarket.expectedJeonse) : '-' }}</div>
+            <div class="muted small">전세 {{ data.buildingMarket.jeonseCount }}건 · 최근 2년</div>
+          </div>
+          <div>
+            <div class="muted small">전세가율 (건물 / 동)</div>
+            <div class="bm-val" :class="{ warn: (data.buildingMarket.jeonseRatio ?? 0) >= 0.8 }">
+              {{ data.buildingMarket.jeonseRatio != null ? formatNumber(data.buildingMarket.jeonseRatio * 100, 0) + '%' : '-' }}
+            </div>
+            <div class="muted small">동 평균 {{ data.buildingMarket.dongJeonseRatio != null ? formatNumber(data.buildingMarket.dongJeonseRatio * 100, 0) + '%' : '-' }}</div>
+          </div>
+        </div>
+        <div class="small" style="margin-top: 8px">{{ data.buildingMarket.comment }}</div>
+      </div>
+
       <div class="grid-2">
         <div class="card" v-if="data.building">
           <h3>건물 정보</h3>
@@ -322,6 +351,22 @@ watch(
                 <td class="num">{{ formatNumber(t.area, 1) }}</td>
                 <td class="num">{{ t.floor }}</td>
                 <td class="num">{{ formatManwon(t.price) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>같은 건물 전월세 이력</h3>
+          <div v-if="!data.rentHistory.length" class="muted small">전월세 신고 이력이 없습니다.</div>
+          <table v-else class="small">
+            <thead><tr><th>계약일</th><th class="num">면적</th><th class="num">층</th><th class="num">보증금</th><th class="num">월세</th></tr></thead>
+            <tbody>
+              <tr v-for="(t, i) in data.rentHistory" :key="i" :class="{ cancelled: t.cancelled }">
+                <td>{{ t.dealDate }}</td>
+                <td class="num">{{ formatNumber(t.area, 1) }}</td>
+                <td class="num">{{ t.floor }}</td>
+                <td class="num">{{ formatManwon(t.deposit) }}</td>
+                <td class="num">{{ t.monthlyRent ? formatNumber(t.monthlyRent) + '만' : '전세' }}</td>
               </tr>
             </tbody>
           </table>
@@ -443,5 +488,24 @@ tr.cancelled td {
 .checklist li.done {
   color: var(--muted);
   text-decoration: line-through;
+}
+.bm-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.bm-val {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 2px 0;
+}
+.bm-val.warn {
+  color: var(--danger);
+}
+@media (max-width: 640px) {
+  .bm-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

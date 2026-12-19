@@ -4,6 +4,8 @@ import com.villainsight.common.config.AppProperties;
 import com.villainsight.listing.analysis.AnalysisResult.BuildingInfo;
 import com.villainsight.listing.analysis.AnalysisResult.Comparison;
 import com.villainsight.listing.analysis.AnalysisResult.PriceGauge;
+import com.villainsight.listing.analysis.AnalysisResult.BuildingMarketView;
+import com.villainsight.listing.analysis.AnalysisResult.RentHistory;
 import com.villainsight.listing.analysis.AnalysisResult.TradeHistory;
 import com.villainsight.listing.application.ListingService;
 import com.villainsight.listing.domain.Listing;
@@ -46,7 +48,8 @@ public class VillaAnalysisService {
         Simulation simulation = simulator.simulate(in, profileService.current(), req,
                 properties.analysis().rentConversionRate());
         return new AnalysisResult(listingService.item(listingId), verdict, verdict.decision().label(), gauge(in),
-                score, risks, in.manualChecks(), liquidity, buildingInfo(in), history(listing), comparisons(in), simulation,
+                score, risks, in.manualChecks(), liquidity, buildingInfo(in), buildingMarket(in), history(listing),
+                rentHistory(listing), comparisons(in), simulation,
                 fieldChecklist(in), listingService.externalLinks(listing.getAddress()), listing.getMemo());
     }
 
@@ -103,6 +106,47 @@ public class VillaAnalysisService {
                 share == null ? null : Math.round(share * 10) / 10.0);
     }
 
+    static BuildingMarketView buildingMarket(AnalysisInputs in) {
+        var m = in.buildingMarket();
+        if (m == null) {
+            return null;
+        }
+        Long estimate = m.salePpm2() == null ? null : Math.round(m.salePpm2() * in.area());
+        Long jeonse = m.jeonsePpm2() == null ? null : Math.round(m.jeonsePpm2() * in.area());
+        Double vs = estimate == null || estimate == 0 ? null : Math.round(in.askingPrice() * 100.0 / estimate) / 100.0;
+        Double ratio = m.jeonseRatio() == null ? null : Math.round(m.jeonseRatio() * 1000) / 1000.0;
+        List<String> notes = new ArrayList<>();
+        if (m.saleCount() == 0) {
+            notes.add("최근 3년 같은 건물 매매가 없어 동·반경 시세로 판단하세요");
+        } else if (m.saleCount() < 3) {
+            notes.add("같은 건물 매매가 " + m.saleCount() + "건뿐이라 참고만 하세요");
+        }
+        if (vs != null) {
+            notes.add(vs > 1.1 ? String.format("호가가 같은 건물 시세보다 %.0f%% 높습니다", (vs - 1) * 100)
+                    : vs < 0.9 ? String.format("호가가 같은 건물 시세보다 %.0f%% 낮습니다", (1 - vs) * 100)
+                    : "호가가 같은 건물 시세 수준입니다");
+        }
+        if (ratio != null && m.jeonseCount() >= 2) {
+            notes.add(ratio >= 0.8 ? "전세가율 80% 이상, 깡통전세 위험 구간입니다"
+                    : ratio >= 0.7 ? "전세가율 70%대, 갭은 작지만 역전세에 주의하세요"
+                    : "전세가율 70% 미만입니다");
+        }
+        return new BuildingMarketView(m.salePpm2(), m.saleCount(), m.jeonsePpm2(), m.jeonseCount(), ratio,
+                in.dongJeonseRatio() == null ? null : Math.round(in.dongJeonseRatio() * 1000) / 1000.0, estimate,
+                jeonse, vs, m.lastSaleDate(), String.join(". ", notes));
+    }
+
+    private List<RentHistory> rentHistory(Listing l) {
+        if (l.getJibun() == null) {
+            return List.of();
+        }
+        return tradeRepository.findByAddress(l.getSggCd(), l.getUmdNm(), l.getJibun(), TradeKind.VILLA_RENT).stream()
+                .limit(30)
+                .map(t -> new RentHistory(t.getDealDate(), t.getExclusiveArea(), t.getFloor(), t.getDeposit(),
+                        t.getMonthlyRent(), t.isCancelled()))
+                .toList();
+    }
+
     private List<TradeHistory> history(Listing l) {
         if (l.getJibun() == null) {
             return List.of();
@@ -118,6 +162,9 @@ public class VillaAnalysisService {
         double own = in.askingPpm2();
         List<Comparison> list = new ArrayList<>();
         list.add(new Comparison("이 매물", own, 1.0));
+        if (in.buildingMarket() != null) {
+            add(list, "같은 건물 매매 중위(3년)", in.buildingMarket().salePpm2(), own);
+        }
         add(list, "같은 동 빌라 중위", in.dongMedianPpm2(), own);
         add(list, "반경 300m 빌라 중위", in.nearbyMedianPpm2(), own);
         add(list, "같은 동 아파트 중위", in.dongAptPpm2(), own);

@@ -3,6 +3,7 @@ package com.villainsight.listing.analysis;
 import com.villainsight.common.config.AppProperties;
 import com.villainsight.common.json.Json;
 import com.villainsight.listing.analysis.AnalysisInputs.BuildingFacts;
+import com.villainsight.listing.analysis.AnalysisInputs.BuildingMarket;
 import com.villainsight.listing.analysis.AnalysisInputs.ZoneFacts;
 import com.villainsight.listing.domain.Listing;
 import com.villainsight.rule.application.RegulatedAreaService;
@@ -64,6 +65,7 @@ public class AnalysisInputLoader {
                 .officialPriceEstimated(estimated)
                 .nearbyMedianPpm2(nearbyMedian(l))
                 .nearbyTradeCount(nearbyCount(l))
+                .buildingMarket(buildingMarket(l))
                 .dongMedianPpm2(dongPpm2)
                 .dongOldBuildingPpm2((Double) dong.get("old_ppm2"))
                 .dongJeonseRatio(jeonseDepositPpm2 == null || dongPpm2 == null ? null : jeonseDepositPpm2 / dongPpm2)
@@ -143,14 +145,48 @@ public class AnalysisInputLoader {
                 admCd, Date.valueOf(from), admCd, admCd);
     }
 
+    private BuildingMarket buildingMarket(Listing l) {
+        if (l.getJibun() == null || l.getUmdNm() == null) {
+            return null;
+        }
+        LocalDate now = LocalDate.now();
+        Map<String, Object> m = jdbc.queryForMap("""
+                SELECT
+                  percentile_cont(0.5) WITHIN GROUP (ORDER BY price / exclusive_area)
+                    FILTER (WHERE kind = 'VILLA_SALE' AND deal_date >= ?) AS sale_ppm2,
+                  count(*) FILTER (WHERE kind = 'VILLA_SALE' AND deal_date >= ?) AS sale_n,
+                  percentile_cont(0.5) WITHIN GROUP (ORDER BY deposit / exclusive_area)
+                    FILTER (WHERE kind = 'VILLA_RENT' AND monthly_rent = 0 AND deal_date >= ?) AS jeonse_ppm2,
+                  count(*) FILTER (WHERE kind = 'VILLA_RENT' AND monthly_rent = 0 AND deal_date >= ?) AS jeonse_n,
+                  percentile_cont(0.5) WITHIN GROUP (ORDER BY (monthly_rent + deposit * ? / 12.0) / exclusive_area)
+                    FILTER (WHERE kind = 'VILLA_RENT' AND monthly_rent > 0 AND deal_date >= ?) AS rent_ppm2,
+                  count(*) FILTER (WHERE kind = 'VILLA_RENT' AND monthly_rent > 0 AND deal_date >= ?) AS rent_n,
+                  max(deal_date) FILTER (WHERE kind = 'VILLA_SALE') AS last_sale
+                FROM real_trade
+                WHERE sgg_cd = ? AND umd_nm = ? AND jibun = ? AND NOT cancelled AND exclusive_area > 0
+                """, Date.valueOf(now.minusYears(3)), Date.valueOf(now.minusYears(3)), Date.valueOf(now.minusYears(2)),
+                Date.valueOf(now.minusYears(2)), properties.analysis().rentConversionRate(),
+                Date.valueOf(now.minusYears(2)), Date.valueOf(now.minusYears(2)), l.getSggCd(), l.getUmdNm(),
+                l.getJibun());
+        int saleN = ((Number) m.get("sale_n")).intValue();
+        int jeonseN = ((Number) m.get("jeonse_n")).intValue();
+        int rentN = ((Number) m.get("rent_n")).intValue();
+        if (saleN + jeonseN + rentN == 0 && m.get("last_sale") == null) {
+            return null;
+        }
+        Object last = m.get("last_sale");
+        return new BuildingMarket((Double) m.get("sale_ppm2"), saleN, (Double) m.get("jeonse_ppm2"), jeonseN,
+                (Double) m.get("rent_ppm2"), rentN, last == null ? null : ((Date) last).toLocalDate());
+    }
+
     private Double nearbyMedian(Listing l) {
         if (l.getLat() == null) {
             return null;
         }
         return jdbc.queryForObject("""
                 SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY t.price / t.exclusive_area)
-                FROM real_trade t JOIN building b ON b.sgg_cd = t.sgg_cd AND b.umd_nm = t.umd_nm AND b.jibun = t.jibun
-                WHERE t.kind = 'VILLA_SALE' AND NOT t.cancelled AND t.deal_date >= ?
+                FROM real_trade t JOIN parcel_point b ON b.sgg_cd = t.sgg_cd AND b.umd_nm = t.umd_nm AND b.jibun = t.jibun
+                WHERE t.kind = 'VILLA_SALE' AND NOT t.cancelled AND t.deal_date >= ? AND b.found
                   AND ST_DWithin(ST_SetSRID(ST_MakePoint(b.lng, b.lat), 4326)::geography,
                                  ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)
                 """, Double.class, Date.valueOf(LocalDate.now().minusMonths(12)), l.getLng(), l.getLat(), NEARBY_METERS);
@@ -162,8 +198,8 @@ public class AnalysisInputLoader {
         }
         Integer n = jdbc.queryForObject("""
                 SELECT count(*) FROM real_trade t
-                JOIN building b ON b.sgg_cd = t.sgg_cd AND b.umd_nm = t.umd_nm AND b.jibun = t.jibun
-                WHERE t.kind = 'VILLA_SALE' AND NOT t.cancelled AND t.deal_date >= ?
+                JOIN parcel_point b ON b.sgg_cd = t.sgg_cd AND b.umd_nm = t.umd_nm AND b.jibun = t.jibun
+                WHERE t.kind = 'VILLA_SALE' AND NOT t.cancelled AND t.deal_date >= ? AND b.found
                   AND ST_DWithin(ST_SetSRID(ST_MakePoint(b.lng, b.lat), 4326)::geography,
                                  ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)
                 """, Integer.class, Date.valueOf(LocalDate.now().minusMonths(12)), l.getLng(), l.getLat(), NEARBY_METERS);

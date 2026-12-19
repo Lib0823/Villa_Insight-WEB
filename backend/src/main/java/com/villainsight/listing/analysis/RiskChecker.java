@@ -113,9 +113,10 @@ public class RiskChecker {
             return new RiskCheck(code, label, Status.CHECK, "공시가 없음", blocks, how, Mode.AUTO);
         }
         long limit = Math.round(in.officialPrice() * JEONSE_GUARANTEE_MULTIPLIER);
-        double expectedJeonse = in.dongJeonseRatio() == null ? in.askingPrice() * 0.7
-                : in.askingPrice() * in.dongJeonseRatio();
-        String detail = "보증 한도 " + limit + "만 원, 이 동 전세가율로 본 예상 전세금 " + Math.round(expectedJeonse) + "만 원"
+        Double ratio = in.effectiveJeonseRatio();
+        double expectedJeonse = ratio == null ? in.askingPrice() * 0.7 : in.askingPrice() * ratio;
+        String basis = in.jeonseRatioFromBuilding() ? "같은 건물" : "이 동";
+        String detail = "보증 한도 " + limit + "만 원, " + basis + " 전세가율로 본 예상 전세금 " + Math.round(expectedJeonse) + "만 원"
                 + (in.officialPriceEstimated() ? " (공시가 추정)" : "");
         return new RiskCheck(code, label, expectedJeonse > limit ? Status.CAUTION : Status.PASS, detail, blocks, how,
                 Mode.AUTO);
