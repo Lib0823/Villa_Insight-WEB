@@ -35,6 +35,6 @@ public class DataSourceClientConfig {
         if (properties.isSampleMode()) {
             return List.of();
         }
-        return List.of(new OnbidListingAdapter(http, List.of("서울특별시")), new LhNoticeAdapter(http, mapper));
+        return List.of(new OnbidListingAdapter(http, mapper, List.of("서울특별시")), new LhNoticeAdapter(http, mapper));
     }
 }
