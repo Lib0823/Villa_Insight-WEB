@@ -49,5 +49,15 @@ public class IngestScheduler {
         } catch (RuntimeException e) {
             log.error("규제·지정 구역 수집 실패", e);
         }
+        try {
+            pipeline.collectPois();
+        } catch (RuntimeException e) {
+            log.error("교통 POI 수집 실패", e);
+        }
+        try {
+            pipeline.collectPopulation();
+        } catch (RuntimeException e) {
+            log.error("인구·세대 수집 실패", e);
+        }
     }
 }

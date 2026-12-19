@@ -38,6 +38,11 @@ public class SeoulOpenApiClient {
 
     /** 앞에서부터 limit 건. limit 가 0 이하이면 전부. */
     public List<JsonNode> rows(String service, int limit) {
+        return rows(service, limit, "");
+    }
+
+    /** suffix 는 페이지 범위 뒤에 붙는 서비스별 인자(예: 날짜 "20261210/"). */
+    public List<JsonNode> rows(String service, int limit, String suffix) {
         List<JsonNode> rows = new ArrayList<>();
         int start = 1;
         while (true) {
@@ -46,7 +51,7 @@ public class SeoulOpenApiClient {
                 end = Math.min(end, limit);
             }
             String body = restClient.get()
-                    .uri("%s/%s/json/%s/%d/%d/".formatted(config.baseUrl(), config.apiKey(), service, start, end))
+                    .uri("%s/%s/json/%s/%d/%d/%s".formatted(config.baseUrl(), config.apiKey(), service, start, end, suffix))
                     .retrieve().body(String.class);
             Page page = parse(service, body);
             rows.addAll(page.rows());

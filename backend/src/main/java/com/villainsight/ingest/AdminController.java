@@ -57,6 +57,18 @@ public class AdminController {
         return pipeline.collectNotices();
     }
 
+    @Operation(summary = "지하철역·버스 정류장 다시 수집 (live, SEOUL_OPEN_API_KEY 필요)")
+    @PostMapping("/ingest/pois")
+    public IngestResult pois() {
+        return pipeline.collectPois();
+    }
+
+    @Operation(summary = "행정동 인구·세대 다시 수집 (live, 행정안전부 주민등록 통계 API 신청 필요)")
+    @PostMapping("/ingest/population")
+    public IngestResult population() {
+        return pipeline.collectPopulation();
+    }
+
     @Operation(summary = "행정동 경계 다시 적재")
     @PostMapping("/ingest/boundaries")
     public IngestResult boundaries() {
