@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import type { RegionDetail, RegionTrend, ZoneHit, ZoneNotice } from '@/api/types';
+import { computed, ref, watch } from 'vue';
+import { regionApi } from '@/api';
+import type { RegionDetail, RegionNews, RegionTrend, ZoneHit, ZoneNotice } from '@/api/types';
 import { formatManwon, formatNumber, formatPercent, formatRatio } from '@/utils/format';
 import { GROUP_COLORS } from '@/utils/mapPalette';
 import NoticeList from './NoticeList.vue';
@@ -17,6 +18,21 @@ const props = defineProps<{
 defineEmits<{ toggleWatch: [] }>();
 
 const showItems = ref(false);
+
+// 재개발 추진 소식: 공식 정비구역 전 단계(주민 동의, 후보지 신청)를 기사로 보여 준다.
+const news = ref<RegionNews[]>([]);
+watch(
+  () => props.detail.region.admCd,
+  async (admCd) => {
+    news.value = [];
+    try {
+      news.value = await regionApi.news(admCd);
+    } catch {
+      news.value = [];
+    }
+  },
+  { immediate: true },
+);
 const STATUS_TEXT: Record<string, string> = { SAMPLE_SHORTAGE: '표본 부족', NO_DATA: '데이터 없음' };
 
 /** 게이지: 반지름 42 원의 둘레 중 점수 비율만큼 칠한다. */
@@ -93,6 +109,18 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
           <div class="small">{{ z.meaning }}</div>
         </div>
       </div>
+    </div>
+
+    <div v-if="news.length" class="card">
+      <h3>재개발 추진 소식 <span class="muted small">뉴스 · 최근 1년</span></h3>
+      <ul class="news-list">
+        <li v-for="n in news.slice(0, 8)" :key="n.link">
+          <span v-if="n.stage" class="badge gray">{{ n.stage }}</span>
+          <a :href="n.link" target="_blank" rel="noopener noreferrer">{{ n.title }}</a>
+          <span class="muted small"> · {{ n.pubDate.slice(0, 10) }}</span>
+        </li>
+      </ul>
+      <div class="sample-note">공식 지정 전 단계 소식은 확정이 아닙니다. 구청·조합 공지로 확인하세요.</div>
     </div>
 
     <div v-if="notices.length" class="card">
@@ -516,5 +544,17 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
     gap: 6px;
     font-size: 12px;
   }
+}
+.news-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.news-list .badge {
+  margin-right: 4px;
 }
 </style>

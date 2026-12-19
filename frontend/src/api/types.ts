@@ -533,3 +533,12 @@ export interface ScreenContext {
   path: string;
   [key: string]: unknown;
 }
+
+/** 동별 재개발 추진 소식(뉴스 검색). stage 는 기사에서 보이는 단계. */
+export interface RegionNews {
+  title: string;
+  link: string;
+  description: string | null;
+  stage: string | null;
+  pubDate: string;
+}

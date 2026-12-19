@@ -13,6 +13,7 @@ public record AppProperties(
         Elasticsearch elasticsearch,
         PublicData publicData,
         Kakao kakao,
+        Naver naver,
         Vworld vworld,
         SeoulOpenApi seoul,
         Web web,
@@ -45,6 +46,16 @@ public record AppProperties(
 
         public boolean hasKey() {
             return restApiKey != null && !restApiKey.isBlank();
+        }
+    }
+
+    /**
+     * 네이버 API 허브 검색 API(뉴스). dailyLimit 은 우리 쪽 하루 호출 상한으로, 무료 한도(25,000)보다 훨씬 낮게 둔다.
+     */
+    public record Naver(String clientId, String clientSecret, int dailyLimit) {
+
+        public boolean hasKey() {
+            return clientId != null && !clientId.isBlank() && clientSecret != null && !clientSecret.isBlank();
         }
     }
 

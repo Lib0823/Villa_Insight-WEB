@@ -13,6 +13,7 @@ import type {
   Recommendation,
   RegionDetail,
   RegionSummary,
+  RegionNews,
   RegionTrend,
   RegulationReport,
   RuleCard,
@@ -45,6 +46,7 @@ export const regionApi = {
   search: (q: string) => api.get<RegionSummary[]>('/regions/search', { q, limit: 15 }),
   detail: (admCd: string) => api.get<RegionDetail>(`/regions/${admCd}`),
   trend: (admCd: string, months = 24) => api.get<RegionTrend>(`/regions/${admCd}/trend`, { months }),
+  news: (admCd: string) => api.get<RegionNews[]>(`/regions/${admCd}/news`),
   recommendations: (sido: string, sgg?: string, limit = 20) =>
     api.get<Recommendation[]>('/regions/recommendations', { sido, sgg, limit }),
   summary: (scope: 'sido' | 'sgg' | 'dong', code: string) => api.get<AreaSummary>('/regions/summary', { scope, code }),
