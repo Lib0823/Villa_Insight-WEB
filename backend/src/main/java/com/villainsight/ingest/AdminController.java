@@ -69,6 +69,12 @@ public class AdminController {
         return pipeline.collectPopulation();
     }
 
+    @Operation(summary = "실거래·매물 지번 좌표 변환으로 행정동 다시 정하기 (live, KAKAO_REST_API_KEY 필요)")
+    @PostMapping("/ingest/parcels")
+    public IngestResult parcels() {
+        return pipeline.locateParcels();
+    }
+
     @Operation(summary = "행정동 경계 다시 적재")
     @PostMapping("/ingest/boundaries")
     public IngestResult boundaries() {

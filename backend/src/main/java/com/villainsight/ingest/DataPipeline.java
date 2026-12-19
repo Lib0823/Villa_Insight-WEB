@@ -1,5 +1,6 @@
 package com.villainsight.ingest;
 
+import com.villainsight.geo.ParcelLocationService;
 import com.villainsight.poi.SeoulTransitCollector;
 import com.villainsight.population.MoisPopulationCollector;
 import java.util.function.Supplier;
@@ -48,6 +49,7 @@ public class DataPipeline {
     private final ApplicationEventPublisher events;
     private final SeoulTransitCollector transitCollector;
     private final MoisPopulationCollector populationCollector;
+    private final ParcelLocationService parcelLocations;
 
     public IngestResult importBoundaries() {
         IngestResult result = runner.run("boundary", properties.boundary().geojsonPath(),
@@ -106,9 +108,18 @@ public class DataPipeline {
         return runner.run("population", "mois", populationCollector::collect);
     }
 
+    /** 실거래·매물 지번을 좌표로 바꿔 행정동을 다시 정한다(live, 카카오 REST 키). */
+    public IngestResult locateParcels() {
+        if (properties.isSampleMode() || !parcelLocations.available()) {
+            return IngestResult.of(0, 0);
+        }
+        return runner.run("parcel", "kakao", parcelLocations::locateAll);
+    }
+
     public IngestResult collectTrades(List<TradeKind> kinds) {
         OffsetDateTime since = OffsetDateTime.now();
         IngestResult result = runner.run("trade", kinds.toString(), () -> tradeIngestService.collect(kinds));
+        tryRun("지번 좌표", this::locateParcels);
         events.publishEvent(new TradesCollectedEvent(since));
         return result;
     }
