@@ -21,7 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 public class MolitTradeApiClient implements TradeSourceClient {
 
     static final Map<TradeKind, String> ENDPOINTS = new EnumMap<>(Map.of(
-            TradeKind.VILLA_SALE, "/1613000/RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade",
+            TradeKind.VILLA_SALE, "/1613000/RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2",
             TradeKind.VILLA_RENT, "/1613000/RTMSDataSvcRHRent/getRTMSDataSvcRHRent",
             TradeKind.APT_SALE, "/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade",
             TradeKind.OFFICETEL_SALE, "/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade",
