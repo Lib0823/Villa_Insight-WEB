@@ -73,7 +73,7 @@ public class ListingController {
                                   @RequestParam(required = false) List<ListingSource> sources,
                                   @RequestParam(required = false) Long maxPrice,
                                   @RequestParam(defaultValue = "50") int limit) {
-        return listingService.search(admCd, sggCd, sources, maxPrice, Math.min(limit, 200));
+        return listingService.search(admCd, sggCd, sources, maxPrice, Math.min(limit, 1000));
     }
 
     @Operation(summary = "매물 직접 등록 또는 클립 저장")

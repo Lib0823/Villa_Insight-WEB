@@ -13,6 +13,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -25,8 +28,9 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code apis.data.go.kr/B010003/OnbidRlstListSrvc2/getRlstCltrList2}). 예전 캠코공매물건 조회서비스는 2026년에
  * 차세대 온비드 API 로 바뀌었다.
  *
- * <p>입찰 중·예정인 부동산 매각 물건 중 다세대·연립(빌라)만 남긴다. 수의계약 가능 여부(pvctTrgtYn)가 필수라
- * N(일반 입찰)과 Y(수의계약 가능)를 둘 다 받는다.
+ * <p>부동산 매각 물건 중 다세대·연립·도시형생활주택(빌라)만 남긴다. 수의계약 가능 여부(pvctTrgtYn)가 필수라
+ * N(일반 입찰)과 Y(수의계약 가능)를 둘 다 받는다. 응답엔 지난 회차도 섞여 있어, 마감 전 회차가 있거나 수의계약이
+ * 가능한 물건만 지금 살 수 있는 매물로 넘긴다.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -37,8 +41,14 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
     static final String PROPERTY_TYPES = "0007,0010,0005,0002,0003,0006,0008,0011,0013";
     private static final String SALE = "0001";
     private static final String CANCELLED = "0012";
+    private static final String PRIVATE_CONTRACT = "0009";
+    private static final Set<String> VILLA_CATEGORIES = Set.of("다세대주택", "연립주택", "빌라", "도시형생활주택");
+    private static final Pattern UNIT = Pattern.compile("(?<![0-9A-Za-z])(B|지하\\s?)?([0-9]{1,4})호");
+    private static final Pattern FLOOR = Pattern.compile("(?<![0-9])제?([0-9]{1,2})층");
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int PAGE_SIZE = 100;
-    private static final int MAX_PAGES = 10;
+    /** 서울만 해도 일반 입찰 2,600건 남짓(26쪽). 넉넉히 두되 끝없이 돌지는 않게. */
+    private static final int MAX_PAGES = 80;
     private static final DateTimeFormatter BID_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
     private static final String DETAIL_URL = "https://www.onbid.co.kr";
 
@@ -53,8 +63,8 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
 
     @Override
     public List<ListingDraft> fetch() {
-        // 같은 물건이 공매 회차마다 한 줄씩 온다. 물건관리번호마다 지금 볼 회차 하나만 남긴다.
-        Map<String, JsonNode> best = new LinkedHashMap<>();
+        // 같은 물건이 공매 회차마다 한 줄씩 온다. 물건관리번호마다 회차를 모은 뒤 지금 살 수 있는 회차 하나를 고른다.
+        Map<String, List<JsonNode>> rounds = new LinkedHashMap<>();
         for (String sido : sidoNames) {
             for (String privateContract : List.of("N", "Y")) {
                 for (int page = 1; page <= MAX_PAGES; page++) {
@@ -62,29 +72,50 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
                     for (JsonNode it : result.items()) {
                         String mngNo = it.path("cltrMngNo").asString("");
                         if (!mngNo.isBlank()) {
-                            best.merge(mngNo, it, (a, b) -> rank(b) < rank(a) ? b : a);
+                            rounds.computeIfAbsent(mngNo, k -> new ArrayList<>()).add(it);
                         }
                     }
-                    if (page * PAGE_SIZE >= result.totalCount()) {
+                    if (result.items().isEmpty() || page * PAGE_SIZE >= result.totalCount()) {
                         break;
                     }
                 }
             }
         }
-        return best.values().stream().map(OnbidListingAdapter::toDraft).filter(d -> d != null).toList();
+        OffsetDateTime now = OffsetDateTime.now(SEOUL);
+        return rounds.values().stream().map(r -> pick(r, now)).filter(d -> d != null).toList();
     }
 
-    /** 작을수록 지금 볼 회차: 입찰 진행 중, 준비 중, 그 밖 순이고 같으면 마감이 이른 쪽. */
-    static long rank(JsonNode it) {
-        String status = it.path("pbctStatCd").asString("");
-        long group = switch (status) {
-            case "0002" -> 0;
-            case "0001" -> 1;
-            default -> 2;
-        };
-        OffsetDateTime close = parseBidTime(it.path("cltrBidEndDt").asString(""));
-        long time = close == null ? Long.MAX_VALUE / 4 : close.toEpochSecond();
-        return group * (Long.MAX_VALUE / 4) + time;
+    @Override
+    public boolean snapshot() {
+        return true;
+    }
+
+    /**
+     * 한 물건의 회차들 중 지금 살 수 있는 것: 아직 마감 전인 가장 이른 입찰 회차, 없으면 수의계약 가능 회차
+     * (유찰 뒤 마지막 최저가로 선착순 계약 가능, 마감일 없음). 둘 다 없으면(입찰 마감·취소) 뺀다.
+     */
+    static ListingDraft pick(List<JsonNode> rounds, OffsetDateTime now) {
+        JsonNode upcoming = null;
+        OffsetDateTime upcomingClose = null;
+        JsonNode privateContract = null;
+        for (JsonNode it : rounds) {
+            String status = it.path("pbctStatCd").asString("");
+            if (CANCELLED.equals(status)) {
+                continue;
+            }
+            OffsetDateTime close = parseBidTime(it.path("cltrBidEndDt").asString(""));
+            if (close != null && close.isAfter(now) && (upcomingClose == null || close.isBefore(upcomingClose))) {
+                upcoming = it;
+                upcomingClose = close;
+            }
+            if (PRIVATE_CONTRACT.equals(status)) {
+                privateContract = it;
+            }
+        }
+        if (upcoming != null) {
+            return toDraft(upcoming, false);
+        }
+        return privateContract == null ? null : toDraft(privateContract, true);
     }
 
     private Page page(String sido, String privateContract, int page) {
@@ -122,11 +153,12 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
     }
 
     static ListingDraft toDraft(JsonNode it) {
-        String usage = Stream.of("cltrUsgLclsCtgrNm", "cltrUsgMclsCtgrNm", "cltrUsgSclsCtgrNm", "onbidCltrNm")
-                .map(f -> it.path(f).asString("")).collect(Collectors.joining(" "));
-        boolean villa = usage.contains("다세대") || usage.contains("연립") || usage.contains("빌라");
+        return toDraft(it, PRIVATE_CONTRACT.equals(it.path("pbctStatCd").asString("")));
+    }
+
+    static ListingDraft toDraft(JsonNode it, boolean privateContract) {
         String mngNo = it.path("cltrMngNo").asString("");
-        if (!villa || mngNo.isBlank() || CANCELLED.equals(it.path("pbctStatCd").asString(""))) {
+        if (!isVilla(it) || mngNo.isBlank() || CANCELLED.equals(it.path("pbctStatCd").asString(""))) {
             return null;
         }
         String name = it.path("onbidCltrNm").asString("온비드 물건");
@@ -134,18 +166,59 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
         String address = Stream.of("lctnSdnm", "lctnSggnm", "lctnEmdNm").map(f -> it.path(f).asString(""))
                 .filter(s -> !s.isBlank()).collect(Collectors.joining(" "));
         double area = it.path("bldSqms").asDouble(0);
+        String tag = privateContract ? "[공매·수의계약]" : "[공매]";
         return ListingDraft.builder()
                 .externalId(mngNo)
-                .title("[공매]" + (share ? "[지분] " : " ") + name)
+                .title(tag + (share ? "[지분] " : " ") + name.trim() + " · 물건번호 " + mngNo)
                 .sggCd(pnuSgg(it.path("ltnoPnu").asString("")))
                 .umdNm(emptyToNull(it.path("lctnEmdNm").asString("")))
                 .jibun(pnuJibun(it.path("ltnoPnu").asString("")))
                 .address(address.isBlank() ? null : address)
                 .exclusiveArea(area > 0 ? BigDecimal.valueOf(area) : null)
+                .floor(floorOf(name))
                 .askingPrice(lowestBidManwon(it))
                 .url(DETAIL_URL)
-                .closesAt(parseBidTime(it.path("cltrBidEndDt").asString("")))
+                .closesAt(privateContract ? null : parseBidTime(it.path("cltrBidEndDt").asString("")))
                 .build();
+    }
+
+    /** 다세대·연립·도시형생활주택(빌라). 오피스텔·상가는 이름에 다세대가 들어가도 뺀다. */
+    static boolean isVilla(JsonNode it) {
+        String category = it.path("cltrUsgSclsCtgrNm").asString("");
+        if (VILLA_CATEGORIES.contains(category)) {
+            return true;
+        }
+        if (category.contains("오피스텔") || category.contains("근린")) {
+            return false;
+        }
+        String usage = Stream.of("cltrUsgLclsCtgrNm", "cltrUsgMclsCtgrNm", "onbidCltrNm")
+                .map(f -> it.path(f).asString("")).collect(Collectors.joining(" "));
+        return usage.contains("다세대") || usage.contains("연립") || usage.contains("빌라");
+    }
+
+    /** 물건명의 "제2층"이나 "302호"에서 층. 지하(B01호, 지하)는 0층으로 본다. 못 읽으면 null. */
+    static Integer floorOf(String name) {
+        if (name == null) {
+            return null;
+        }
+        if (name.contains("지하")) {
+            return 0;
+        }
+        Matcher stated = FLOOR.matcher(name);
+        if (stated.find()) {
+            return Integer.parseInt(stated.group(1));
+        }
+        Matcher m = UNIT.matcher(name);
+        Integer floor = null;
+        while (m.find()) {
+            String unit = m.group(2);
+            if (m.group(1) != null) {
+                floor = 0;
+            } else if (unit.length() >= 3) {
+                floor = Integer.parseInt(unit.substring(0, unit.length() - 2));
+            }
+        }
+        return floor;
     }
 
     /** 최저입찰가(원, "비공개"일 수 있음)를 만원으로. 없으면 감정평가금액. */
@@ -167,7 +240,7 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
             return null;
         }
         try {
-            return LocalDateTime.parse(v.substring(0, 12), BID_TIME).atZone(ZoneId.of("Asia/Seoul")).toOffsetDateTime();
+            return LocalDateTime.parse(v.substring(0, 12), BID_TIME).atZone(SEOUL).toOffsetDateTime();
         } catch (DateTimeParseException e) {
             log.debug("온비드 입찰종료일시 해석 실패: {}", v);
             return null;
