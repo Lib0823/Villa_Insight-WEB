@@ -15,7 +15,41 @@ const form = reactive({
   url: '',
   memo: '',
   clip: false,
+  buildYear: undefined as number | undefined,
+  auctionCaseNo: '',
 });
+
+// 다른 사이트(네이버부동산·법원경매정보 등) 매물 화면에서 복사한 글을 붙여 넣으면 칸을 채운다. 페이지를 가져오지는 않는다.
+const pasted = ref('');
+const parseNote = ref('');
+async function readPaste() {
+  parseNote.value = '';
+  if (!pasted.value.trim()) return;
+  try {
+    const d = await listingApi.parse(pasted.value);
+    if (d.address) form.address = d.address;
+    if (d.buildingName) form.buildingName = d.buildingName;
+    if (d.exclusiveArea) form.exclusiveArea = d.exclusiveArea;
+    if (d.floor != null) form.floor = d.floor;
+    if (d.buildYear) form.buildYear = d.buildYear;
+    if (d.askingPrice) form.askingPrice = d.askingPrice;
+    if (d.url) form.url = d.url;
+    if (d.memo) form.memo = d.memo;
+    form.auctionCaseNo = d.auctionCaseNo ?? '';
+    form.clip = true;
+    const missing = [!d.address && '주소', !d.exclusiveArea && '전용면적', !d.askingPrice && '가격'].filter(Boolean);
+    parseNote.value =
+      (d.site ? `${d.site} 매물로 읽었습니다. ` : '') +
+      (d.auctionCaseNo ? `경매 ${d.auctionCaseNo}, 가격은 최저매각가로 넣었습니다. ` : '') +
+      (missing.length ? `${missing.join('·')}는 못 찾았으니 직접 넣어 주세요.` : '값을 확인하고 저장하세요.');
+  } catch (e) {
+    parseNote.value = (e as Error).message;
+  }
+}
+function onPaste() {
+  // 붙여 넣은 글이 v-model 에 들어간 다음에 읽는다.
+  window.setTimeout(readPaste, 0);
+}
 const error = ref('');
 const saving = ref(false);
 
@@ -36,6 +70,8 @@ async function submit() {
       url: form.url || undefined,
       memo: form.memo || undefined,
       clip: form.clip,
+      buildYear: form.buildYear,
+      auctionCaseNo: form.auctionCaseNo || undefined,
     });
     emit('created', item);
   } catch (e) {
@@ -48,6 +84,18 @@ async function submit() {
 
 <template>
   <form class="stack" style="gap: 10px" @submit.prevent="submit">
+    <div class="paste">
+      <textarea
+        v-model="pasted"
+        rows="3"
+        placeholder="매물 링크와 화면 글을 붙여 넣으세요 (네이버부동산·직방·법원경매정보 등). 예) 매매 2억 3,500 / 관악구 봉천동 862-1 / 59.5/42.1㎡, 3/5층"
+        @paste="onPaste"
+      ></textarea>
+      <div class="row" style="gap: 8px">
+        <button type="button" class="small" @click="readPaste">붙여넣은 글 읽기</button>
+        <span v-if="parseNote" class="small muted">{{ parseNote }}</span>
+      </div>
+    </div>
     <div class="row">
       <label><input type="radio" :value="false" v-model="form.clip" /> 내 매물 (중개사 연락·임장)</label>
       <label><input type="radio" :value="true" v-model="form.clip" /> 클립 (다른 사이트 매물 한 건)</label>
@@ -68,6 +116,8 @@ async function submit() {
       <button type="submit" class="primary" :disabled="saving">저장하고 분석</button>
       <button type="button" @click="emit('cancel')">취소</button>
     </div>
-    <div class="sample-note">클립은 사람이 보고 한 건씩 저장하는 기능입니다. 자동 수집은 하지 않습니다.</div>
+    <div class="sample-note">
+      붙여넣기는 사람이 보고 고른 매물 한 건을 저장하는 기능입니다. 링크의 페이지를 서버가 가져오지는 않습니다.
+    </div>
   </form>
 </template>

@@ -113,7 +113,12 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
       </div>
     </div>
 
-    <DongVillaList :adm-cd="detail.region.admCd" :adm-nm="detail.region.admNm" />
+    <DongVillaList
+      :adm-cd="detail.region.admCd"
+      :adm-nm="detail.region.admNm"
+      :lat="detail.region.centerLat"
+      :lng="detail.region.centerLng"
+    />
 
     <div v-if="news.length" class="card">
       <h3>재개발 추진 소식 <span class="muted small">뉴스·블로그·카페 · 최근 1년</span></h3>

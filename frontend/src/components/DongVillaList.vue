@@ -10,7 +10,7 @@ import { formatManwon, formatNumber, formatPercent } from '@/utils/format';
  * 1) 이 동의 매물(공매·LH·내 매물·클립·전에 분석한 건물)
  * 2) 최근 3년 매매 실거래가 있는 빌라 건물. 누르면 최근 거래가로 분석용 매물을 만들고 매물 분석으로 넘어간다.
  */
-const props = defineProps<{ admCd: string; admNm: string }>();
+const props = defineProps<{ admCd: string; admNm: string; lat: number | null; lng: number | null }>();
 const router = useRouter();
 
 const villas = ref<DongVilla[]>([]);
@@ -45,7 +45,7 @@ watch(
     try {
       [villas.value, listings.value] = await Promise.all([
         listingApi.dongVillas(admCd),
-        listingApi.list({ admCd, sources: ['ONBID', 'LH', 'MANUAL', 'CLIP', 'BUILDING'], limit: 50 }),
+        listingApi.list({ admCd, sources: ['ONBID', 'AUCTION', 'LH', 'MANUAL', 'CLIP', 'BUILDING'], limit: 50 }),
       ]);
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e);
@@ -54,6 +54,21 @@ watch(
     }
   },
   { immediate: true },
+);
+
+/**
+ * 지금 나와 있는 매물(호가)은 네이버부동산에서 본다. 동 중심 좌표로 빌라·연립 매매 지도를 연다(자동 수집은 하지 않음).
+ * 마음에 드는 매물은 화면 글을 복사해 "매물" 탭의 붙여넣기로 분석한다.
+ */
+const naverUrl = computed(() =>
+  props.lat != null && props.lng != null
+    ? `https://new.land.naver.com/houses?ms=${props.lat},${props.lng},16&a=VL&b=A1&e=RETAIL`
+    : `https://new.land.naver.com/search?sk=${encodeURIComponent(props.admNm)}`,
+);
+const naverRentUrl = computed(() =>
+  props.lat != null && props.lng != null
+    ? `https://new.land.naver.com/houses?ms=${props.lat},${props.lng},16&a=VL&b=B1&e=RETAIL`
+    : naverUrl.value,
 );
 
 /** 동 안 건물들의 ㎡당 매매가 중위값. 각 건물이 동 평균보다 싼지 비싼지 비교하는 기준. */
@@ -128,6 +143,16 @@ async function open(v: DongVilla) {
   <div class="card">
     <h3>{{ admNm }}에서 빌라 찾기</h3>
 
+    <div class="live-links">
+      <div class="small"><b>지금 나와 있는 매물</b>은 네이버부동산에서 보세요.</div>
+      <div class="row" style="gap: 6px; flex-wrap: wrap">
+        <a :href="naverUrl" target="_blank" rel="noopener noreferrer" class="link-btn">네이버부동산 빌라 매매 ↗</a>
+        <a :href="naverRentUrl" target="_blank" rel="noopener noreferrer" class="link-btn">빌라 전세 ↗</a>
+        <a href="https://www.courtauction.go.kr" target="_blank" rel="noopener noreferrer" class="link-btn">법원경매정보 ↗</a>
+      </div>
+      <div class="small muted">마음에 드는 매물은 링크와 화면 글을 복사해 "매물" 탭의 "주소로 바로 분석"에 붙여 넣으면 바로 분석됩니다.</div>
+    </div>
+
     <div v-if="listings.length" class="listing-block">
       <div class="small muted">이 동의 매물</div>
       <RouterLink v-for="l in listings" :key="l.id" :to="`/listings/${l.id}`" class="villa-row">
@@ -143,8 +168,13 @@ async function open(v: DongVilla) {
       </RouterLink>
     </div>
 
-    <div class="small muted" style="margin-top: 6px">
-      최근 3년 매매 실거래가 있는 빌라 {{ villas.length }}곳. 누르면 최근 거래가 기준으로 바로 분석합니다(호가 아님).
+    <div class="trade-head">
+      <b>실거래 건물</b>
+      <span class="pill-trade">실거래 기준 · 매물 아님</span>
+    </div>
+    <div class="small muted">
+      최근 3년 매매 신고가 있는 빌라 {{ villas.length }}곳입니다. 지금 팔려고 내놓은 집이라는 뜻은 아닙니다. 누르면 최근
+      거래가로 이 건물을 분석합니다.
     </div>
 
     <div class="filters">
@@ -191,7 +221,10 @@ async function open(v: DongVilla) {
           <span v-else class="muted">-</span>
         </div>
       </div>
-      <div class="price">{{ opening === v.jibun ? '여는 중…' : formatManwon(v.lastPrice) + ' →' }}</div>
+      <div class="price">
+        <div class="muted small" style="font-weight: 400">최근 거래가</div>
+        {{ opening === v.jibun ? '여는 중…' : formatManwon(v.lastPrice) + ' →' }}
+      </div>
     </button>
     <button v-if="filtered.length > shown" class="small more" @click="shown += 20">
       더 보기 ({{ filtered.length - shown }}곳 남음)
@@ -258,6 +291,38 @@ async function open(v: DongVilla) {
 .badge.warn {
   background: #fde68a;
   color: #92400e;
+}
+.live-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--surface-2, #f5f7fa);
+}
+.link-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--border, #d1d5db);
+  border-radius: 6px;
+  font-size: 13px;
+  text-decoration: none;
+}
+.trade-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pill-trade {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: #fef3c7;
+  color: #92400e;
+}
+.price {
+  text-align: right;
 }
 .listing-block {
   margin-bottom: 6px;
