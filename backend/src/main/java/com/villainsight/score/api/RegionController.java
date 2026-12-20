@@ -52,17 +52,18 @@ public class RegionController {
         return service.detail(admCd);
     }
 
-    public record NewsItem(String title, String link, String description, String stage, java.time.OffsetDateTime pubDate) {
+    public record NewsItem(String title, String link, String description, String stage, java.time.OffsetDateTime pubDate,
+                           String source) {
     }
 
-    @Operation(summary = "동별 재개발 추진 소식(뉴스, 최근 1년 최신순 20건)")
+    @Operation(summary = "동별 재개발 추진 소식(뉴스·블로그·카페, 최근 1년 최신순 20건)")
     @GetMapping("/{admCd}/news")
     public java.util.List<NewsItem> news(@PathVariable String admCd) {
         return jdbc.query("""
-                SELECT title, link, description, stage, pub_date FROM redevelopment_news
+                SELECT title, link, description, stage, pub_date, source FROM redevelopment_news
                 WHERE adm_cd = ? AND pub_date >= now() - interval '1 year' ORDER BY pub_date DESC LIMIT 20
                 """, (rs, i) -> new NewsItem(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                rs.getObject(5, java.time.OffsetDateTime.class)), admCd);
+                rs.getObject(5, java.time.OffsetDateTime.class), rs.getString(6)), admCd);
     }
 
     @Operation(summary = "빌라 ㎡당 매매 중위가 월별 추이")

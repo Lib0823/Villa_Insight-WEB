@@ -541,4 +541,5 @@ export interface RegionNews {
   description: string | null;
   stage: string | null;
   pubDate: string;
+  source: 'NEWS' | 'BLOG' | 'CAFE' | 'RSS';
 }

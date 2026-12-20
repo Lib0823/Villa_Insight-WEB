@@ -49,4 +49,19 @@ class RedevelopmentNewsCollectorTest {
         assertThat(RedevelopmentNewsCollector.toNews(mapper.readTree(item("압구정3·목동8단지 재건축 탄력", "",
                 OffsetDateTime.now())), "목1동")).isPresent();
     }
+
+    @Test
+    void 블로그는_제목에_동과_정비사업_단어가_있어야_한다() {
+        String today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        var ad = mapper.readTree("""
+                {"title":"관악구 이삿짐 정리 업체","link":"https://blog.example/1",
+                 "description":"재개발 예정 주택 정리 인헌동, 봉천동","postdate":"%s"}""".formatted(today));
+        assertThat(RedevelopmentNewsCollector.toCommunity(ad, "인헌동", today)).isEmpty();
+        var real = mapper.readTree("""
+                {"title":"인헌동 재개발 동의서 현황 정리","link":"https://blog.example/2","description":"","postdate":"%s"}"""
+                .formatted(today));
+        var n = RedevelopmentNewsCollector.toCommunity(real, "인헌동", today);
+        assertThat(n).isPresent();
+        assertThat(n.get().stage()).isEqualTo("주민 동의");
+    }
 }
