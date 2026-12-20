@@ -206,6 +206,10 @@ public class RedevelopmentNewsCollector {
             }
             log.debug("네이버 뉴스 검색 실패 {}: {}", query, e.getMessage());
             return Optional.of(List.of());
+        } catch (org.springframework.web.client.ResourceAccessException e) {
+            // 연결 끊김·시간 초과(예: 맥 절전)는 그 검색만 건너뛰고 계속한다.
+            log.debug("네이버 검색 연결 실패 {}: {}", query, e.getMessage());
+            return Optional.of(List.of());
         }
     }
 
