@@ -5,11 +5,16 @@ import { listingApi, watchApi } from '@/api';
 import type { AnalysisResult, RiskStatus, SimulationParams } from '@/api/types';
 import RiskBadge from '@/components/RiskBadge.vue';
 import ScoreBar from '@/components/ScoreBar.vue';
+import Icon from '@/components/ui/Icon.vue';
+import ScoreRing from '@/components/ui/ScoreRing.vue';
+import { useCompareStore } from '@/stores/compare';
+import { toggleListingCompare } from '@/utils/compareActions';
 import { listingContext } from '@/utils/screenContext';
 import { useScreenStore } from '@/stores/screen';
 import { formatDate, formatManwon, formatNumber, formatPercent, formatRatio } from '@/utils/format';
 
 const props = defineProps<{ id: string }>();
+const compare = useCompareStore();
 const listingId = computed(() => Number(props.id));
 
 const data = ref<AnalysisResult | null>(null);
@@ -98,9 +103,9 @@ watch(
 
 <template>
   <div class="page">
-    <div class="row" style="justify-content: space-between">
-      <RouterLink :to="data?.listing.admCd ? `/map?adm=${data.listing.admCd}` : '/map'" class="small">← 지도로</RouterLink>
-      <RouterLink :to="`/listings/${id}/3d`" class="small">3D로 보기 (건물 높이·경사·일조) →</RouterLink>
+    <div class="row" style="justify-content: space-between; flex-wrap: wrap">
+      <RouterLink :to="data?.listing.admCd ? `/map?adm=${data.listing.admCd}` : '/map'" class="btn ghost small">← 지도로</RouterLink>
+      <RouterLink :to="`/listings/${id}/3d`" class="btn ghost small">3D로 보기 (건물 높이·경사·일조) →</RouterLink>
     </div>
     <div v-if="error" class="card" style="color: var(--danger); margin-top: 12px">{{ error }}</div>
     <div v-if="data" class="stack" style="margin-top: 12px">
@@ -115,14 +120,39 @@ watch(
               {{ data.listing.buildYear ?? '-' }}년 · 가격 <b>{{ formatManwon(data.listing.askingPrice) }}</b>
             </div>
           </div>
-          <button @click="toggleWatch">{{ data.listing.watched ? '★ 관심 빌라' : '☆ 관심 저장' }}</button>
+          <div class="hero-actions">
+            <button class="small" :class="{ soft: data.listing.watched }" @click="toggleWatch">
+              <Icon name="star" :size="13" /> {{ data.listing.watched ? '관심 빌라' : '관심 저장' }}
+            </button>
+            <button class="small" :class="{ soft: compare.hasListing(data.listing.id) }" @click="toggleListingCompare(data.listing.id, data.listing.title)">
+              <Icon :name="compare.hasListing(data.listing.id) ? 'check' : 'compare'" :size="13" />
+              {{ compare.hasListing(data.listing.id) ? '비교 중' : '비교 담기' }}
+            </button>
+            <RouterLink
+              class="btn small"
+              :to="{ path: '/tools', query: { price: data.listing.askingPrice ?? undefined, deposit: data.simulation.rentDeposit, rent: data.simulation.monthlyRent } }"
+            >
+              <Icon name="calc" :size="13" /> 수익률 계산
+            </RouterLink>
+            <RouterLink
+              v-if="data.buildingMarket?.estimatedPrice || data.listing.askingPrice"
+              class="btn small"
+              :to="{ path: '/tools', query: { tool: 'jeonse', price: data.buildingMarket?.estimatedPrice ?? data.listing.askingPrice ?? undefined, jeonse: data.buildingMarket?.expectedJeonse ?? undefined, official: data.priceGauge.officialPrice ?? undefined } }"
+            >
+              <Icon name="shield" :size="13" /> 전세 진단
+            </RouterLink>
+          </div>
         </div>
         <div class="verdict">
           <span class="badge" :class="verdictClass">{{ data.verdictLabel }}</span>
           {{ data.verdict.headline }}
         </div>
-        <div class="row small">
-          빌라 점수 <b>{{ formatNumber(data.villaScore.total) }}</b> / 100
+        <div class="score-line">
+          <ScoreRing :value="data.villaScore.total" :max="100" :size="52" />
+          <div class="small">
+            <div>빌라 점수 <b>{{ formatNumber(data.villaScore.total) }}</b> / 100</div>
+            <div class="muted">가격·리스크·환금성·입지를 합친 점수</div>
+          </div>
         </div>
       </div>
 
@@ -409,6 +439,20 @@ watch(
 </template>
 
 <style scoped>
+.hero-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.score-line {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+}
+
 .verdict {
   margin: 10px 0 6px;
   font-size: 16px;

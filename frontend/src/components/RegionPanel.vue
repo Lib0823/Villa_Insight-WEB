@@ -8,6 +8,9 @@ import DongVillaList from './DongVillaList.vue';
 import NoticeList from './NoticeList.vue';
 import ScoreBar from './ScoreBar.vue';
 import TrendChart from './TrendChart.vue';
+import Icon from './ui/Icon.vue';
+import { useCompareStore } from '@/stores/compare';
+import { toggleRegionCompare } from '@/utils/compareActions';
 
 const props = defineProps<{
   detail: RegionDetail;
@@ -19,6 +22,7 @@ const props = defineProps<{
 defineEmits<{ toggleWatch: [] }>();
 
 const showItems = ref(false);
+const compare = useCompareStore();
 
 // 재개발 추진 소식: 공식 정비구역 전 단계(주민 동의, 후보지 신청)를 기사로 보여 준다.
 const news = ref<RegionNews[]>([]);
@@ -75,9 +79,19 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
           </div>
           <h2>{{ detail.region.admNm }}</h2>
         </div>
-        <button class="watch" :class="{ on: watched }" @click="$emit('toggleWatch')">
-          {{ watched ? '★ 관심 지역' : '☆ 관심 저장' }}
-        </button>
+        <div class="hero-actions">
+          <button class="watch small" :class="{ on: watched }" @click="$emit('toggleWatch')">
+            <Icon name="star" :size="13" /> {{ watched ? '관심 지역' : '관심 저장' }}
+          </button>
+          <button
+            class="small"
+            :class="{ soft: compare.hasRegion(detail.region.admCd) }"
+            @click="toggleRegionCompare(detail.region.admCd, detail.region.fullNm)"
+          >
+            <Icon :name="compare.hasRegion(detail.region.admCd) ? 'check' : 'compare'" :size="13" />
+            {{ compare.hasRegion(detail.region.admCd) ? '비교 중' : '비교 담기' }}
+          </button>
+        </div>
       </div>
       <div v-if="detail.score" class="hero-body">
         <svg class="gauge" viewBox="0 0 100 100" aria-hidden="true">
@@ -252,6 +266,13 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
 .hero-top h2 {
   font-size: 22px;
   margin: 2px 0 0;
+}
+
+.hero-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .watch.on {
