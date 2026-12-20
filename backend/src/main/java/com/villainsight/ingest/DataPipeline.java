@@ -60,6 +60,7 @@ public class DataPipeline {
     private final OfficialPriceImporter officialPriceImporter;
     private final RedevelopmentNewsCollector newsCollector;
     private final RssNewsCollector rssNewsCollector;
+    private final com.villainsight.zone.application.ZoneBoundaryMatcher boundaryMatcher;
 
     public IngestResult importBoundaries() {
         IngestResult result = runner.run("boundary", properties.boundary().geojsonPath(),
@@ -85,7 +86,9 @@ public class DataPipeline {
             log.info("VWORLD_API_KEY 가 없어 규제·지정 구역 수집을 건너뜁니다.");
             return IngestResult.of(0, 0);
         }
-        return runner.run("zone", "vworld", () -> zoneCollectService.collect(properties.collect().lawdCodeList()));
+        IngestResult r = runner.run("zone", "vworld", () -> zoneCollectService.collect(properties.collect().lawdCodeList()));
+        boundaryMatcher.apply();
+        return r;
     }
 
     /**
@@ -99,7 +102,11 @@ public class DataPipeline {
             log.info("SEOUL_OPEN_API_KEY 가 없어 서울시 정비구역·고시 수집을 건너뜁니다.");
             return IngestResult.of(0, 0);
         }
-        return zoneSourceCollector.collect();
+        IngestResult r = zoneSourceCollector.collect();
+        if (zoneCollectService.available()) {
+            boundaryMatcher.apply();
+        }
+        return r;
     }
 
     /** 지하철역·버스 정류장(live, 서울 열린데이터광장 키). */
