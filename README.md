@@ -154,11 +154,16 @@ PC 에서는 화면 오른쪽에 고정된 칸으로 늘 함께 보이고(접기
 
 이 서비스의 점수와 세금·대출 계산은 참고용이며 법률·세무·투자 자문이 아닙니다.
 
-## 외부에서 접속하기 (임시, 이 Mac에서)
+## 외부에서 접속하기 (이 Mac에서)
 
 1. 로그인이 필요하면 `.env` 에 `APP_AUTH_PASSWORD` 를 넣습니다(아이디는 `APP_AUTH_USER`, 기본 `villa`). 비워 두면 로그인 없이 열립니다(MVP 기본값).
-2. 백엔드를 띄웁니다: `cd backend && ./gradlew bootRun`
-3. `./scripts/share.sh` 를 실행하면 화면을 빌드하고 Cloudflare quick tunnel 주소(`https://….trycloudflare.com`)를 출력합니다.
+2. 서비스 전체를 띄웁니다: `./scripts/serve.sh` (Colima, docker compose, 화면·백엔드 빌드, 백엔드 8080)
+3. 다른 터미널에서 `./scripts/share.sh` 를 실행합니다.
+   - `.env` 에 `NGROK_DOMAIN` 이 있으면 ngrok 고정 도메인(`https://<NGROK_DOMAIN>`)으로 엽니다. 처음 한 번 `brew install ngrok` 와 `ngrok config add-authtoken <토큰>` 이 필요합니다(토큰은 저장소 밖 ngrok 설정에 저장).
+   - 없으면 Cloudflare 임시 주소(`https://….trycloudflare.com`, 실행할 때마다 바뀜)로 엽니다.
+4. 브이월드 3D 지도는 키에 등록한 서비스 URL 에서만 열립니다. 고정 도메인을 브이월드 키에 등록하고 `.env` 의 `VWORLD_DOMAIN` 을 `https://<NGROK_DOMAIN>` 으로 맞추세요.
+
+재시동 뒤에도 자동으로 뜨게 하려면 `./scripts/install-autostart.sh` 를 한 번 실행합니다(launchd 에 serve.sh, share.sh 등록, 꺼지면 다시 띄움). 로그는 `~/Library/Logs/villa-insight/`, 해제는 `./scripts/install-autostart.sh --uninstall`.
 
 - 백엔드가 빌드된 화면(`frontend/dist`)과 API를 한 주소로 내보냅니다. 비밀번호를 넣으면 모든 요청에 로그인(HTTP Basic)을 요구합니다.
-- Mac이 잠들거나 Colima·백엔드가 멈추면 접속이 끊깁니다. 주소는 실행할 때마다 바뀝니다. 계속 쓸 거면 서버로 옮기세요.
+- 전원 연결 시 잠자기 방지를 켜 두면 화면이 꺼져도 계속 돕니다. 와이파이가 끊기면 터널은 다시 연결될 때까지 끊깁니다.
