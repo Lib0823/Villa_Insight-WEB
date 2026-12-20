@@ -59,10 +59,12 @@ const ratioTone = computed(() => {
 
 .area,
 .kpi {
-  padding: 6px 12px;
+  flex: none;
+  padding: 4px 10px;
   border-radius: 8px;
   background: #f6f7fa;
-  min-width: 96px;
+  min-width: 84px;
+  white-space: nowrap;
 }
 
 .area {
@@ -81,7 +83,7 @@ const ratioTone = computed(() => {
 }
 
 .value {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
