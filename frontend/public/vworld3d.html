@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>3D 지도</title>
+  <style>
+    html, body, #vmap3d { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font: 13px sans-serif; color: #666; pointer-events: none; }
+  </style>
+  <script>
+    // 브이월드 WebGL 3D(3.0) 초기화 스크립트는 document.write 로 다른 스크립트를 넣기 때문에
+    // 비동기로 넣으면 동작하지 않는다. 그래서 이 페이지가 파싱되는 동안 동기 스크립트로 넣는다.
+    // 부모 화면(Listing3DPage)이 iframe 주소로 key, domain, lat, lng 를 넘긴다.
+    (function () {
+      var q = new URLSearchParams(location.search);
+      window.__v3d = { lat: Number(q.get('lat')), lng: Number(q.get('lng')) };
+      var key = (q.get('key') || '').replace(/[^A-Za-z0-9-]/g, '');
+      var domain = q.get('domain') ? '&domain=' + encodeURIComponent(q.get('domain')) : '';
+      document.write('<script src="https://map.vworld.kr/js/webglMapInit.js.do?version=3.0&apiKey=' + key + domain + '"><\/script>');
+    })();
+  </script>
+</head>
+<body>
+  <div id="vmap3d"></div>
+  <div id="msg">3D 지도를 불러오는 중…</div>
+  <script>
+    (function () {
+      var p = window.__v3d;
+      var post = function (m) { parent.postMessage(Object.assign({ source: 'vworld3d' }, m), location.origin); };
+      function viewer() { return window.ws3d && window.ws3d.viewer; }
+
+      function start() {
+        if (!window.vw || !window.vw.Map) { setTimeout(start, 200); return; }
+        try {
+          var map = new vw.Map();
+          map.setOption({
+            mapId: 'vmap3d',
+            initPosition: new vw.CameraPosition(new vw.CoordZ(p.lng, p.lat - 0.004, 450), new vw.Direction(0, -30, 0)),
+            logo: true,
+            navigation: true
+          });
+          map.start();
+        } catch (e) {
+          post({ type: 'error', message: String(e && e.message || e) });
+          return;
+        }
+        waitViewer(0);
+      }
+
+      function waitViewer(n) {
+        if (viewer() && viewer().scene) {
+          document.getElementById('msg').style.display = 'none';
+          markListing();
+          post({ type: 'ready' });
+          return;
+        }
+        if (n > 150) { post({ type: 'error', message: '3D 지도를 준비하지 못했습니다' }); return; }
+        setTimeout(function () { waitViewer(n + 1); }, 200);
+      }
+
+      /** 매물 위치 표시(땅에 붙인 빨간 점과 라벨, 건물에 가려도 보이게). */
+      function markListing() {
+        var C = window.Cesium, v = viewer();
+        if (!C || !v || !v.entities) return;
+        try {
+          v.entities.add({
+            position: C.Cartesian3.fromDegrees(p.lng, p.lat),
+            point: { pixelSize: 14, color: C.Color.RED, outlineColor: C.Color.WHITE, outlineWidth: 2,
+              heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+            label: { text: '매물', font: '14px sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK,
+              outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -22),
+              heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY }
+          });
+        } catch (e) { /* 표시 실패는 지도 사용에 지장 없음 */ }
+      }
+
+      function fly(height, pitch) {
+        var C = window.Cesium, v = viewer();
+        if (!C || !v) return;
+        // 남쪽에서 북쪽을 보도록 카메라를 매물보다 남쪽에 둔다.
+        var back = height / Math.tan(Math.abs(pitch) * Math.PI / 180) / 111000;
+        // 높이는 타원체 기준이라 지형 높이(서울은 수십~백여 m)를 더해 지면에서 height 만큼 띄운다.
+        var ground = 0;
+        try {
+          ground = v.scene.globe.getHeight(C.Cartographic.fromDegrees(p.lng, p.lat)) || 0;
+        } catch (e) { ground = 0; }
+        v.camera.flyTo({
+          destination: C.Cartesian3.fromDegrees(p.lng, p.lat - back, ground + height),
+          orientation: { heading: C.Math.toRadians(0), pitch: C.Math.toRadians(pitch), roll: 0 }
+        });
+      }
+
+      function sun(iso, shadows) {
+        var C = window.Cesium, v = viewer();
+        if (!C || !v) return;
+        try {
+          v.clock.shouldAnimate = false;
+          v.clock.currentTime = C.JulianDate.fromDate(new Date(iso));
+          v.shadows = !!shadows;
+          if (v.scene && v.scene.globe) v.scene.globe.enableLighting = !!shadows;
+          if (v.shadowMap) { v.shadowMap.softShadows = true; v.shadowMap.darkness = 0.4; }
+          v.scene.requestRender && v.scene.requestRender();
+        } catch (e) {
+          post({ type: 'error', message: '그림자 표시를 지원하지 않습니다' });
+        }
+      }
+
+      window.addEventListener('message', function (e) {
+        if (e.origin !== location.origin || !e.data || e.data.target !== 'vworld3d') return;
+        if (e.data.type === 'fly') fly(e.data.height, e.data.pitch);
+        if (e.data.type === 'sun') sun(e.data.iso, e.data.shadows);
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>

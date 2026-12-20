@@ -75,7 +75,7 @@ docker compose down -v && docker compose up -d
 | `APP_DATA_MODE` | `sample`(기본) 또는 `live` |
 | `DATA_GO_KR_SERVICE_KEY` | 공공데이터포털 인증키(Decoding 키). 국토부 실거래가, 온비드, LH |
 | `SEOUL_OPEN_API_KEY` | 서울 열린데이터광장: 정비구역 현황, 결정고시, 고시공고 (선택) |
-| `VWORLD_API_KEY`, `VWORLD_DOMAIN` | 브이월드 2D 데이터 API: 용도지역·지구 등 구역 경계 (선택) |
+| `VWORLD_API_KEY`, `VWORLD_DOMAIN` | 브이월드 2D 데이터·3D 지도 API: 용도지역·지구 경계, 정비구역 실제 경계, 매물 "3D로 보기" (선택). 3D 지도는 키 발급 때 등록한 도메인에서만 열린다 |
 | `KAKAO_REST_API_KEY` | 주소 → 좌표 (선택) |
 | `COLLECT_LAWD_CODES` | 수집할 시군구 코드(5자리, 쉼표 구분). 비우면 서울 25개 구 |
 
