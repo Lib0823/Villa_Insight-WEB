@@ -38,6 +38,25 @@ public class ListingController {
     private final ListingService listingService;
     private final ListingSyncService syncService;
     private final VillaAnalysisService analysisService;
+    private final com.villainsight.listing.application.DongVillaService dongVillaService;
+
+    public record BuildingPick(@jakarta.validation.constraints.NotBlank String sggCd,
+                               @jakarta.validation.constraints.NotBlank String umdNm,
+                               @jakarta.validation.constraints.NotBlank String jibun) {
+    }
+
+    @Operation(summary = "동의 빌라 건물 목록 (최근 3년 매매 실거래 건물, 건물별 시세·전세가율·정비구역 여부)")
+    @GetMapping("/dong-villas")
+    public List<com.villainsight.listing.application.DongVillaService.DongVilla> dongVillas(
+            @RequestParam String admCd, @RequestParam(defaultValue = "300") int limit) {
+        return dongVillaService.villas(admCd, Math.min(limit, 500));
+    }
+
+    @Operation(summary = "실거래 건물을 분석용 매물로 만들기 (같은 건물은 기존 매물 재사용)")
+    @PostMapping("/from-building")
+    public ListingItem fromBuilding(@Valid @RequestBody BuildingPick pick) {
+        return listingService.fromBuilding(pick.sggCd(), pick.umdNm(), pick.jibun());
+    }
 
     @Operation(summary = "매물 목록 (동·구·출처·최고가 필터)")
     @GetMapping

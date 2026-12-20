@@ -99,7 +99,7 @@ watch(
 <template>
   <div class="page">
     <div class="row" style="justify-content: space-between">
-      <RouterLink to="/map" class="small">← 지도로</RouterLink>
+      <RouterLink :to="data?.listing.admCd ? `/map?adm=${data.listing.admCd}` : '/map'" class="small">← 지도로</RouterLink>
       <RouterLink :to="`/listings/${id}/3d`" class="small">3D로 보기 (건물 높이·경사·일조) →</RouterLink>
     </div>
     <div v-if="error" class="card" style="color: var(--danger); margin-top: 12px">{{ error }}</div>

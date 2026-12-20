@@ -6,7 +6,8 @@ public enum ListingSource {
     TRADE("신규 실거래 (호가 아님, 참고용)", true),
     LH("LH 공고", true),
     MANUAL("내 매물", false),
-    CLIP("클립", false);
+    CLIP("클립", false),
+    BUILDING("실거래 건물 (호가 아님, 최근 거래가 기준)", false);
 
     private final String label;
     private final boolean automatic;

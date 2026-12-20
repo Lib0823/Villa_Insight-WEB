@@ -7,6 +7,7 @@ import type {
   ChatStatus,
   ListingCreate,
   ListingItem,
+  DongVilla,
   MapLayer,
   MapValues,
   Profile,
@@ -61,6 +62,9 @@ export const listingApi = {
   updateChecks: (id: number, checks: Record<string, string>) => api.put<void>(`/listings/${id}/checks`, { checks }),
   updateMemo: (id: number, memo: string) => api.put<void>(`/listings/${id}/memo`, { memo }),
   hide: (id: number) => api.del<void>(`/listings/${id}`),
+  dongVillas: (admCd: string) => api.get<DongVilla[]>('/listings/dong-villas', { admCd, limit: 500 }),
+  fromBuilding: (b: { sggCd: string; umdNm: string; jibun: string }) =>
+    api.post<ListingItem>('/listings/from-building', b),
 };
 
 export const regulationApi = {
