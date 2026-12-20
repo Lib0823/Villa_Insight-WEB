@@ -358,18 +358,29 @@ onMounted(async () => {
   height: calc(100vh - 52px);
 }
 
+/* 검색·바탕색과 선택 지역 지표를 한 줄에 둬서 지도 자리를 넓힌다. 좁으면 지표 줄만 옆으로 넘긴다. */
 .toolbar {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
 }
 
 .controls {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+/* 옆에 지표 7개가 다 들어갈 자리(약 640px)가 없으면 지표만 아래 한 줄로 내려간다. */
+.toolbar > :deep(.kpis) {
+  flex: 1 1 640px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .search {
@@ -377,7 +388,7 @@ onMounted(async () => {
 }
 
 .search input {
-  width: 260px;
+  width: 220px;
 }
 
 .results {
@@ -550,8 +561,14 @@ onMounted(async () => {
   }
 
   .toolbar {
+    flex-direction: column;
+    align-items: stretch;
     padding: 8px;
     gap: 8px;
+  }
+
+  .controls {
+    flex-wrap: wrap;
   }
 
   .controls {
