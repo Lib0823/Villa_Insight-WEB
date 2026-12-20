@@ -2,7 +2,7 @@
 import { isMobile } from '@/utils/viewport';
 import { onMounted, ref } from 'vue';
 import type { ZoneCatalog, ZoneGroupView, ZoneLayerView } from '@/api/types';
-import { LISTING_COLOR } from '@/utils/mapPalette';
+import { LISTING_COLOR, SOURCE_COLORS, TRADE_DOT } from '@/utils/mapPalette';
 
 /** 지도 위 레이어 패널. 그룹 스위치로 묶어서 켜고 끄고, 펼치면 종류별로 고른다. */
 const props = defineProps<{
@@ -10,11 +10,14 @@ const props = defineProps<{
   visible: Set<string>;
   showListings: boolean;
   listingCount: number;
+  showTrades: boolean;
+  tradeCount: number;
 }>();
 const emit = defineEmits<{
   toggleLayer: [code: string];
   setGroup: [group: ZoneGroupView, on: boolean];
   'update:showListings': [value: boolean];
+  'update:showTrades': [value: boolean];
 }>();
 
 /** 지도 칸이 이보다 좁으면(휴대폰, 채팅을 펼친 좁은 PC) 지도를 가리지 않게 접은 채로 시작한다. */
@@ -98,6 +101,30 @@ function swatchStyle(l: ZoneLayerView) {
           >
           <span class="count">{{ listingCount }}</span>
           <span class="expand-space"></span>
+        </div>
+        <div v-if="showListings" class="legend">
+          <span v-for="(v, k) in SOURCE_COLORS" :key="k" class="legend-item">
+            <span class="swatch dot" :style="{ background: v.color }"></span>{{ v.label }}
+          </span>
+        </div>
+      </div>
+      <div class="group on">
+        <div class="group-row">
+          <label class="switch">
+            <input type="checkbox" :checked="showTrades" @change="emit('update:showTrades', !showTrades)" />
+            <span class="track"><span class="knob"></span></span>
+          </label>
+          <span class="group-label"
+            ><span class="swatch dot" :style="{ background: TRADE_DOT.sale }"></span> 거래 분포 (6개월)</span
+          >
+          <span class="count">{{ tradeCount || '' }}</span>
+          <span class="expand-space"></span>
+        </div>
+        <div v-if="showTrades" class="legend">
+          <span class="legend-item"><span class="swatch dot" :style="{ background: TRADE_DOT.sale }"></span>매매</span>
+          <span class="legend-item"><span class="swatch dot" :style="{ background: TRADE_DOT.rent }"></span>전월세</span>
+          <span class="legend-item"><span class="swatch dot" :style="{ background: TRADE_DOT.both }"></span>둘 다</span>
+          <div class="legend-note">빌라 실거래 신고 위치예요. 매물이 아닙니다.</div>
         </div>
       </div>
       <div class="source">{{ catalog.source }}</div>
@@ -307,5 +334,21 @@ function swatchStyle(l: ZoneLayerView) {
   .layer-panel.closed {
     width: auto;
   }
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 2px 0 6px 44px;
+  font-size: 12px;
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.legend-note {
+  width: 100%;
+  color: var(--muted, #6b7280);
 }
 </style>

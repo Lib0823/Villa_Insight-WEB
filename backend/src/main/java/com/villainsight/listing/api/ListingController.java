@@ -39,6 +39,7 @@ public class ListingController {
     private final ListingSyncService syncService;
     private final VillaAnalysisService analysisService;
     private final com.villainsight.listing.application.DongVillaService dongVillaService;
+    private final com.villainsight.listing.application.ListingTextParser textParser;
 
     public record BuildingPick(@jakarta.validation.constraints.NotBlank String sggCd,
                                @jakarta.validation.constraints.NotBlank String umdNm,
@@ -50,6 +51,13 @@ public class ListingController {
     public List<com.villainsight.listing.application.DongVillaService.DongVilla> dongVillas(
             @RequestParam String admCd, @RequestParam(defaultValue = "300") int limit) {
         return dongVillaService.villas(admCd, Math.min(limit, 500));
+    }
+
+    @Operation(summary = "다른 사이트 매물 글·링크 붙여넣기를 등록 양식 값으로 읽기 (페이지는 가져오지 않음)")
+    @PostMapping("/parse")
+    public com.villainsight.listing.application.ListingTextParser.Draft parse(
+            @RequestBody com.villainsight.listing.api.dto.ListingDtos.PasteRequest req) {
+        return textParser.parse(req.text(), req.url());
     }
 
     @Operation(summary = "실거래 건물을 분석용 매물로 만들기 (같은 건물은 기존 매물 재사용)")

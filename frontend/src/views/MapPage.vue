@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { listingApi, mapApi, regionApi, watchApi, zoneApi } from '@/api';
+import { listingApi, mapApi, mapExtraApi, regionApi, watchApi, zoneApi } from '@/api';
 import type {
   AreaSummary,
   ListingItem,
@@ -35,7 +35,7 @@ const SIDO = '11';
 const NO_FILL = 'NONE';
 /** 지도에 순위 배지를 붙일 추천 동 수. */
 const RANK_BADGES = 10;
-const LISTING_SOURCES = ['ONBID', 'LH', 'MANUAL', 'CLIP'];
+const LISTING_SOURCES = ['ONBID', 'AUCTION', 'LH', 'MANUAL', 'CLIP'];
 
 const route = useRoute();
 const router = useRouter();
@@ -65,6 +65,18 @@ const catalog = ref<ZoneCatalog | null>(null);
 const visibleLayers = ref<Set<string>>(new Set());
 const zones = ref<GeoJSON.FeatureCollection | null>(null);
 const showListings = ref(true);
+// 거래 분포: 처음 켤 때 한 번 받는다(서울 전체 약 2만 점).
+const showTrades = ref(false);
+const tradeDots = ref<[number, number, number, number][]>([]);
+watch(showTrades, async (on) => {
+  if (on && !tradeDots.value.length) {
+    try {
+      tradeDots.value = await mapExtraApi.tradeDensity(6);
+    } catch {
+      showTrades.value = false;
+    }
+  }
+});
 const panelEl = ref<HTMLElement>();
 
 const layerDescription = computed(() => layers.value.find((l) => l.code === layer.value)?.description ?? '');
@@ -133,7 +145,7 @@ async function select(admCd: string) {
   const [d, t, l, z, n] = await Promise.all([
     regionApi.detail(admCd),
     regionApi.trend(admCd),
-    listingApi.list({ admCd, limit: 100 }),
+    listingApi.list({ admCd, limit: 100, sources: LISTING_SOURCES }),
     zoneApi.inRegion(admCd),
     zoneApi.regionNotices(admCd),
   ]);
@@ -261,6 +273,8 @@ onMounted(async () => {
           :ranks="ranks"
           :listings="listings"
           :show-listings="showListings"
+          :trade-dots="tradeDots"
+          :show-trades="showTrades"
           @select="select"
           @open-listing="openListing"
         />
@@ -269,6 +283,8 @@ onMounted(async () => {
           :visible="visibleLayers"
           :listing-count="listings.length"
           v-model:show-listings="showListings"
+          v-model:show-trades="showTrades"
+          :trade-count="tradeDots.length"
           @toggle-layer="toggleLayer"
           @set-group="setGroup"
         />

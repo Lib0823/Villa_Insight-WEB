@@ -7,6 +7,7 @@ public enum ListingSource {
     LH("LH 공고", true),
     MANUAL("내 매물", false),
     CLIP("클립", false),
+    AUCTION("법원경매 (붙여넣기)", false),
     BUILDING("실거래 건물 (호가 아님, 최근 거래가 기준)", false);
 
     private final String label;

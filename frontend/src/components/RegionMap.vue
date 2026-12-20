@@ -3,7 +3,7 @@ import L from 'leaflet';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import type { ListingItem, MapValues, ZoneFeatureProps, ZoneLayerView } from '@/api/types';
 import { escapeHtml, formatManwon, formatNumber } from '@/utils/format';
-import { LISTING_COLOR, scoreTint } from '@/utils/mapPalette';
+import { LISTING_COLOR, SOURCE_COLORS, TRADE_DOT, scoreTint } from '@/utils/mapPalette';
 
 /**
  * 지도 한 장에 네 겹을 얹는다(아래에서 위로).
@@ -21,6 +21,8 @@ const props = defineProps<{
   ranks: { admCd: string; rank: number; label: string }[];
   listings: ListingItem[];
   showListings: boolean;
+  tradeDots: [number, number, number, number][];
+  showTrades: boolean;
 }>();
 const emit = defineEmits<{ select: [admCd: string]; openListing: [id: number] }>();
 
@@ -30,6 +32,8 @@ let regionLayer: L.GeoJSON | undefined;
 let zoneLayer: L.GeoJSON | undefined;
 let rankLayer: L.LayerGroup | undefined;
 let markers: L.LayerGroup | undefined;
+let tradeLayer: L.LayerGroup | undefined;
+let canvas: L.Canvas | undefined;
 let hovered: string | null = null;
 const centers = new Map<string, L.LatLng>();
 
@@ -190,19 +194,47 @@ function renderMarkers() {
   props.listings
     .filter((l) => l.lat && l.lng)
     .forEach((l) => {
+      const src = SOURCE_COLORS[l.source];
       const m = L.circleMarker([l.lat!, l.lng!], {
         pane: 'listings',
-        radius: 4,
+        radius: 6,
         color: '#fff',
-        weight: 1.5,
-        fillColor: LISTING_COLOR,
-        fillOpacity: 0.9,
+        weight: 2,
+        fillColor: src?.color ?? LISTING_COLOR,
+        fillOpacity: 0.95,
       });
-      m.bindTooltip(`<div class="tip"><b>${escapeHtml(l.title)}</b><br/>${formatManwon(l.askingPrice)}</div>`);
+      m.bindTooltip(
+        `<div class="tip"><span class="tip-muted">${escapeHtml(src?.label ?? l.sourceLabel)}</span><br/><b>${escapeHtml(l.title)}</b><br/>${formatManwon(l.askingPrice)}</div>`,
+      );
       m.on('click', () => emit('openListing', l.id));
       markers!.addLayer(m);
     });
   markers.addTo(map);
+}
+
+/** 최근 빌라 거래 분포: 지번마다 작은 점, 건수가 많을수록 크게. 매물이 아니라 거래 신고 위치다. */
+function renderTrades() {
+  if (!map) return;
+  tradeLayer?.remove();
+  if (!props.showTrades || !props.tradeDots.length) return;
+  tradeLayer = L.layerGroup();
+  canvas ??= L.canvas({ padding: 0.3, pane: 'trades' });
+  for (const [lat, lng, sale, rent] of props.tradeDots) {
+    const n = sale + rent;
+    const color = sale && rent ? TRADE_DOT.both : sale ? TRADE_DOT.sale : TRADE_DOT.rent;
+    tradeLayer.addLayer(
+      L.circleMarker([lat, lng], {
+        renderer: canvas,
+        pane: 'trades',
+        radius: Math.min(2 + Math.sqrt(n) * 1.2, 9),
+        stroke: false,
+        fillColor: color,
+        fillOpacity: 0.45,
+        interactive: false,
+      }),
+    );
+  }
+  tradeLayer.addTo(map);
 }
 
 function flyToSelected() {
@@ -223,11 +255,15 @@ onMounted(() => {
     className: 'basemap',
   }).addTo(map);
   map.createPane('zones').style.zIndex = '420';
+  const tradesPane = map.createPane('trades');
+  tradesPane.style.zIndex = '425';
+  tradesPane.style.pointerEvents = 'none';
   map.createPane('listings').style.zIndex = '430';
   map.createPane('ranks').style.zIndex = '640';
   renderRegions();
   renderZones();
   renderMarkers();
+  renderTrades();
 });
 
 // 화면 회전·레이아웃 변경으로 지도 칸 크기가 바뀌면 타일을 다시 맞춘다.
@@ -247,6 +283,7 @@ watch(() => props.values, restyleRegions);
 watch(() => [props.zones, props.zoneLayers], renderZones);
 watch(() => props.ranks, renderRanks);
 watch(() => [props.listings, props.showListings], renderMarkers);
+watch(() => [props.tradeDots, props.showTrades], renderTrades);
 watch(
   () => props.selected,
   () => {

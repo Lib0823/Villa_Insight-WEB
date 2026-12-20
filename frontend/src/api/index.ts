@@ -8,6 +8,7 @@ import type {
   ListingCreate,
   ListingItem,
   DongVilla,
+  ListingDraft,
   MapLayer,
   MapValues,
   Profile,
@@ -43,6 +44,11 @@ export const zoneApi = {
   recentNotices: (limit = 8) => api.get<ZoneNotice[]>('/zones/notices', { limit }),
 };
 
+export const mapExtraApi = {
+  /** [위도, 경도, 매매 건수, 전월세 건수] */
+  tradeDensity: (months = 6) => api.get<[number, number, number, number][]>('/map/trade-density', { months }),
+};
+
 export const regionApi = {
   search: (q: string) => api.get<RegionSummary[]>('/regions/search', { q, limit: 15 }),
   detail: (admCd: string) => api.get<RegionDetail>(`/regions/${admCd}`),
@@ -62,6 +68,7 @@ export const listingApi = {
   updateChecks: (id: number, checks: Record<string, string>) => api.put<void>(`/listings/${id}/checks`, { checks }),
   updateMemo: (id: number, memo: string) => api.put<void>(`/listings/${id}/memo`, { memo }),
   hide: (id: number) => api.del<void>(`/listings/${id}`),
+  parse: (text: string, url?: string) => api.post<ListingDraft>('/listings/parse', { text, url }),
   dongVillas: (admCd: string) => api.get<DongVilla[]>('/listings/dong-villas', { admCd, limit: 500 }),
   fromBuilding: (b: { sggCd: string; umdNm: string; jibun: string }) =>
     api.post<ListingItem>('/listings/from-building', b),

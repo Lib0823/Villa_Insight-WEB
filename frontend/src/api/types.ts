@@ -177,7 +177,7 @@ export interface RegionTrend {
   points: TrendPoint[];
 }
 
-export type ListingSource = 'ONBID' | 'TRADE' | 'LH' | 'MANUAL' | 'CLIP' | 'BUILDING';
+export type ListingSource = 'ONBID' | 'TRADE' | 'LH' | 'MANUAL' | 'CLIP' | 'AUCTION' | 'BUILDING';
 
 export interface ListingItem {
   id: number;
@@ -210,6 +210,23 @@ export interface ListingCreate {
   url?: string;
   memo?: string;
   clip: boolean;
+  auctionCaseNo?: string;
+}
+
+/** 붙여넣은 매물 글에서 읽은 값. 금액은 만원. */
+export interface ListingDraft {
+  address: string | null;
+  buildingName: string | null;
+  exclusiveArea: number | null;
+  floor: number | null;
+  buildYear: number | null;
+  askingPrice: number | null;
+  url: string | null;
+  site: string | null;
+  auctionCaseNo: string | null;
+  appraisalPrice: number | null;
+  minimumBidPrice: number | null;
+  memo: string | null;
 }
 
 export type RiskStatus = 'PASS' | 'CHECK' | 'CAUTION' | 'BLOCK';

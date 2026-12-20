@@ -61,6 +61,18 @@ public class ListingService {
 
     @Transactional
     public ListingItem create(ListingCreate c) {
+        if (c.auctionCaseNo() != null && !c.auctionCaseNo().isBlank()) {
+            // 법원경매는 사건번호로 한 건만 둔다. 다시 붙여넣으면(유찰로 최저가가 내려감) 가격만 바꾼다.
+            String key = c.auctionCaseNo().replaceAll("\\s+", "") + ":" + nvl(c.address(), "").replaceAll("\\s+", "");
+            var existing = repository.findBySourceAndExternalId(ListingSource.AUCTION, key);
+            if (existing.isPresent()) {
+                if (c.askingPrice() != null) {
+                    existing.get().updateAskingPrice(c.askingPrice());
+                }
+                return toItem(existing.get(), watchedIds());
+            }
+            return create(c, ListingSource.AUCTION, key);
+        }
         return create(c, c.clip() ? ListingSource.CLIP : ListingSource.MANUAL, UUID.randomUUID().toString());
     }
 
@@ -87,7 +99,7 @@ public class ListingService {
         String address = (sggName(sggCd) + " " + umdNm + " " + jibun).trim();
         var c = new ListingCreate(address, (String) t.get("building_name"), (java.math.BigDecimal) t.get("exclusive_area"),
                 (Integer) t.get("floor"), (Integer) t.get("build_year"), ((Number) t.get("price")).longValue(), null,
-                "동 빌라 목록에서 추가. 가격은 최근 실거래가(호가 아님)", false);
+                "동 빌라 목록에서 추가. 가격은 최근 실거래가(호가 아님)", false, null);
         return create(c, ListingSource.BUILDING, key);
     }
 
@@ -108,7 +120,7 @@ public class ListingService {
                 building.putIfAbsent("name", k.buildingName());
             }
         });
-        String title = (c.clip() ? "[클립] " : "") + parsed.sggNm() + " " + nvl(parsed.umdNm(), "") + " "
+        String title = (source == ListingSource.AUCTION ? "[경매 " + c.auctionCaseNo() + "] " : c.clip() ? "[클립] " : "") + parsed.sggNm() + " " + nvl(parsed.umdNm(), "") + " "
                 + nvl(c.buildingName(), nvl((String) building.get("name"), ""));
         Listing listing = Listing.builder()
                 .source(source)
