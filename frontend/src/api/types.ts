@@ -177,7 +177,7 @@ export interface RegionTrend {
   points: TrendPoint[];
 }
 
-export type ListingSource = 'ONBID' | 'TRADE' | 'LH' | 'MANUAL' | 'CLIP';
+export type ListingSource = 'ONBID' | 'TRADE' | 'LH' | 'MANUAL' | 'CLIP' | 'BUILDING';
 
 export interface ListingItem {
   id: number;
@@ -542,4 +542,26 @@ export interface RegionNews {
   stage: string | null;
   pubDate: string;
   source: 'NEWS' | 'BLOG' | 'CAFE' | 'RSS';
+}
+
+/** 동 빌라 목록: 최근 3년 매매 실거래가 있는 건물 (호가 아님). 금액은 만원. */
+export interface DongVilla {
+  sggCd: string;
+  umdNm: string;
+  jibun: string;
+  buildingName: string | null;
+  buildYear: number | null;
+  saleCount: number;
+  salePpm2: number;
+  lastPrice: number | null;
+  lastArea: number | null;
+  lastFloor: number | null;
+  lastDealDate: string | null;
+  jeonseCount: number | null;
+  jeonseRatio: number | null;
+  inRedevelopmentZone: boolean;
+  zoneName: string | null;
+  lat: number | null;
+  lng: number | null;
+  listingId: number | null;
 }

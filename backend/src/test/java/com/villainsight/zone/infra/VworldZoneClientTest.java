@@ -56,4 +56,18 @@ class VworldZoneClientTest {
         assertThat(zone.layer()).isEqualTo(ZoneLayer.DISTRICT_PLAN);
         assertThat(zone.name()).isEqualTo("봉천지구단위계획구역");
     }
+
+    @Test
+    void keepsOnlyRealUrbanNatureParksFromParkLayer() {
+        var park = mapper.readTree("""
+                {"type":"Feature","id":"a","properties":{"uname":"근린공원"},"geometry":{"type":"Point","coordinates":[0,0]}}
+                """);
+        var naturePark = mapper.readTree("""
+                {"type":"Feature","id":"b","properties":{"uname":"도시자연공원구역"},"geometry":{"type":"Point","coordinates":[0,0]}}
+                """);
+
+        assertThat(client.toFeature("LT_C_UQ162", park)).isEmpty();
+        assertThat(client.toFeature("LT_C_UQ162", naturePark).orElseThrow().layer())
+                .isEqualTo(ZoneLayer.URBAN_NATURE_PARK);
+    }
 }

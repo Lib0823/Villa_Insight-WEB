@@ -61,6 +61,37 @@ public class ListingService {
 
     @Transactional
     public ListingItem create(ListingCreate c) {
+        return create(c, c.clip() ? ListingSource.CLIP : ListingSource.MANUAL, UUID.randomUUID().toString());
+    }
+
+    /**
+     * 동 빌라 목록에서 고른 실거래 건물을 분석용 매물로 만든다. 같은 건물은 한 번만 만들고 다시 쓴다.
+     * 가격·면적·층은 가장 최근 매매 신고 기준이다(호가가 아님).
+     */
+    @Transactional
+    public ListingItem fromBuilding(String sggCd, String umdNm, String jibun) {
+        String key = sggCd + ":" + umdNm + ":" + jibun;
+        var existing = repository.findBySourceAndExternalId(ListingSource.BUILDING, key);
+        if (existing.isPresent()) {
+            return toItem(existing.get(), watchedIds());
+        }
+        List<Map<String, Object>> last = jdbc.queryForList("""
+                SELECT building_name, build_year, exclusive_area, floor, price FROM real_trade
+                WHERE kind = 'VILLA_SALE' AND NOT cancelled AND sgg_cd = ? AND umd_nm = ? AND jibun = ? AND price > 0
+                ORDER BY deal_date DESC LIMIT 1
+                """, sggCd, umdNm, jibun);
+        if (last.isEmpty()) {
+            throw new IllegalArgumentException("이 건물의 매매 실거래가 없습니다: " + umdNm + " " + jibun);
+        }
+        Map<String, Object> t = last.getFirst();
+        String address = (sggName(sggCd) + " " + umdNm + " " + jibun).trim();
+        var c = new ListingCreate(address, (String) t.get("building_name"), (java.math.BigDecimal) t.get("exclusive_area"),
+                (Integer) t.get("floor"), (Integer) t.get("build_year"), ((Number) t.get("price")).longValue(), null,
+                "동 빌라 목록에서 추가. 가격은 최근 실거래가(호가 아님)", false);
+        return create(c, ListingSource.BUILDING, key);
+    }
+
+    private ListingItem create(ListingCreate c, ListingSource source, String externalId) {
         var kakao = kakaoGeocoder.resolve(c.address());
         var parsed = kakao.map(k -> new AddressParser.ParsedAddress(k.sggCd(), sggName(k.sggCd()), k.umdNm(), k.jibun()))
                 .or(() -> addressParser.parse(c.address()))
@@ -77,12 +108,11 @@ public class ListingService {
                 building.putIfAbsent("name", k.buildingName());
             }
         });
-        ListingSource source = c.clip() ? ListingSource.CLIP : ListingSource.MANUAL;
         String title = (c.clip() ? "[클립] " : "") + parsed.sggNm() + " " + nvl(parsed.umdNm(), "") + " "
                 + nvl(c.buildingName(), nvl((String) building.get("name"), ""));
         Listing listing = Listing.builder()
                 .source(source)
-                .externalId(UUID.randomUUID().toString())
+                .externalId(externalId)
                 .title(title.replaceAll("\\s+", " ").trim())
                 .sggCd(parsed.sggCd()).umdNm(parsed.umdNm()).admCd(admCd).jibun(parsed.jibun())
                 .address(c.address())

@@ -4,6 +4,7 @@ import { regionApi } from '@/api';
 import type { RegionDetail, RegionNews, RegionTrend, ZoneHit, ZoneNotice } from '@/api/types';
 import { formatManwon, formatNumber, formatPercent, formatRatio } from '@/utils/format';
 import { GROUP_COLORS } from '@/utils/mapPalette';
+import DongVillaList from './DongVillaList.vue';
 import NoticeList from './NoticeList.vue';
 import ScoreBar from './ScoreBar.vue';
 import TrendChart from './TrendChart.vue';
@@ -111,6 +112,8 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
         </div>
       </div>
     </div>
+
+    <DongVillaList :adm-cd="detail.region.admCd" :adm-nm="detail.region.admNm" />
 
     <div v-if="news.length" class="card">
       <h3>재개발 추진 소식 <span class="muted small">뉴스·블로그·카페 · 최근 1년</span></h3>

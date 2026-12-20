@@ -83,6 +83,11 @@ public class VworldZoneClient {
         } else {
             layer = ZoneLayer.planningLayers().stream().filter(l -> l.vworldId().equals(vworldId)).findFirst()
                     .orElseThrow();
+            // LT_C_UQ162 에는 도시자연공원구역 말고 일반 공원·녹지·공공공지(도시계획시설)도 섞여 온다.
+            // 이것들까지 "건축 크게 제한"으로 띄우면 거의 모든 동에 잘못된 경고가 붙어서 이름으로 거른다.
+            if (layer == ZoneLayer.URBAN_NATURE_PARK && (name == null || !name.contains("도시자연공원"))) {
+                return Optional.empty();
+            }
         }
         String sourceId = f.path("id").isMissingNode() || f.path("id").isNull()
                 ? Integer.toHexString(f.path("geometry").toString().hashCode())
