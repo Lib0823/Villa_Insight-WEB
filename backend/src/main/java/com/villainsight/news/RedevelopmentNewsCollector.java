@@ -24,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 동별 재개발 추진 소식. 네이버 API 허브 뉴스 검색으로 "{구} {동} 재개발"을 최신순으로 찾아,
+ * 동별 재개발 추진 소식. 네이버 API 허브 뉴스·블로그·카페 검색으로 "{구} {동} 재개발"을 최신순으로 찾아,
  * 제목·요약에 동 이름과 정비사업 단어가 함께 있는 최근 1년 기사만 남긴다.
  * <p>
  * 요금 보호: api_call_count 로 하루 호출 수를 세어 naver.dailyLimit 에 닿으면 그날은 멈춘다(429도 즉시 멈춤).
@@ -34,10 +34,28 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class RedevelopmentNewsCollector {
 
-    static final String URL = "https://naverapihub.apigw.ntruss.com/search/v1/news";
+    static final String BASE = "https://naverapihub.apigw.ntruss.com/search/v1/";
     static final String API = "naver-news";
     private static final DateTimeFormatter RFC1123 = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss Z",
             Locale.ENGLISH);
+    /** 블로그·카페는 광고·생활글이 많아 제목에 동 이름과 이 단어가 있어야 한다. */
+    private static final List<String> STRICT_WORDS = List.of("재개발", "재건축", "정비구역", "신속통합", "신통기획",
+            "모아타운", "모아주택", "가로주택", "동의서", "동의율", "추진위", "조합설립", "후보지");
+
+    /** 검색 출처. path 는 API 경로, 블로그·카페는 엄격 모드. */
+    enum Source {
+        NEWS("news", false), BLOG("blog", true), CAFE("cafearticle", true);
+
+        final String path;
+        final boolean strict;
+
+        Source(String path, boolean strict) {
+            this.path = path;
+            this.strict = strict;
+        }
+    }
+
+    private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
     private static final List<String> WORDS = List.of("재개발", "재건축", "정비구역", "정비사업", "신속통합", "신통기획",
             "모아타운", "모아주택", "가로주택", "동의서", "추진위", "조합설립", "후보지");
 
@@ -70,61 +88,107 @@ public class RedevelopmentNewsCollector {
     public record News(String title, String link, String description, String stage, OffsetDateTime pubDate) {
     }
 
-    /** 오래 안 본 동부터 돈다. 하루 상한에 닿으면 남은 동은 다음 실행으로 미룬다. */
+    record Task(Dong dong, Source source) {
+    }
+
+    /**
+     * 동 × 출처(뉴스·블로그·카페)를 마지막 검색이 오래된 순으로 돈다. 하루 상한에 닿으면 나머지는 다음 실행으로 미룬다.
+     */
     public IngestResult collect() {
-        List<Dong> dongs = jdbc.query("""
-                SELECT r.adm_cd, r.sgg_nm, r.adm_nm FROM region r
-                LEFT JOIN (SELECT adm_cd, max(created_at) AS seen FROM redevelopment_news GROUP BY adm_cd) n
-                  ON n.adm_cd = r.adm_cd
+        List<Task> tasks = jdbc.query("""
+                SELECT r.adm_cd, r.sgg_nm, r.adm_nm, s.source FROM region r
+                CROSS JOIN (VALUES ('NEWS'), ('BLOG'), ('CAFE')) AS s(source)
+                LEFT JOIN news_search_state st ON st.adm_cd = r.adm_cd AND st.source = s.source
                 WHERE r.sido_cd = ANY (?)
-                ORDER BY n.seen NULLS FIRST, r.adm_cd
-                """, (rs, i) -> new Dong(rs.getString(1), rs.getString(2), rs.getString(3)),
+                ORDER BY st.searched_at NULLS FIRST, CASE s.source WHEN 'NEWS' THEN 0 WHEN 'BLOG' THEN 1 ELSE 2 END, r.adm_cd
+                """, (rs, i) -> new Task(new Dong(rs.getString(1), rs.getString(2), rs.getString(3)),
+                Source.valueOf(rs.getString(4))),
                 (Object) properties.sample().sidoCodeList().toArray(String[]::new));
         int fetched = 0;
         int saved = 0;
         int calls = 0;
-        for (Dong d : dongs) {
+        for (Task t : tasks) {
             if (!reserveCall()) {
-                log.info("네이버 뉴스 하루 상한({}) 도달, {}개 동은 다음에", properties.naver().dailyLimit(), dongs.size() - calls);
+                log.info("네이버 검색 하루 상한({}) 도달, {}건은 다음에", properties.naver().dailyLimit(), tasks.size() - calls);
                 break;
             }
             calls++;
-            Optional<List<JsonNode>> items = search(d.sggNm() + " " + baseName(d.admNm()) + " 재개발");
+            Dong d = t.dong();
+            Optional<List<JsonNode>> items = search(t.source(), d.sggNm() + " " + baseName(d.admNm()) + " 재개발");
             if (items.isEmpty()) {
                 break;
             }
             for (JsonNode it : items.get()) {
                 fetched++;
-                Optional<News> news = toNews(it, baseName(d.admNm()));
+                Optional<News> news = switch (t.source()) {
+                    case NEWS -> toNews(it, baseName(d.admNm()));
+                    case BLOG -> toCommunity(it, baseName(d.admNm()), it.path("postdate").asString(""));
+                    case CAFE -> toCommunity(it, baseName(d.admNm()), null);
+                };
                 if (news.isPresent()) {
                     News n = news.get();
                     saved += jdbc.update("""
-                            INSERT INTO redevelopment_news (adm_cd, title, link, description, stage, pub_date)
-                            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (adm_cd, link) DO NOTHING
+                            INSERT INTO redevelopment_news (adm_cd, title, link, description, stage, pub_date, source)
+                            VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (adm_cd, link) DO NOTHING
                             """, d.admCd(), cut(n.title(), 300), cut(n.link(), 500), cut(n.description(), 1000), n.stage(),
-                            Timestamp.from(n.pubDate().toInstant()));
+                            Timestamp.from(n.pubDate().toInstant()), t.source().name());
                 }
             }
+            jdbc.update("""
+                    INSERT INTO news_search_state (adm_cd, source, searched_at) VALUES (?, ?, now())
+                    ON CONFLICT (adm_cd, source) DO UPDATE SET searched_at = now()
+                    """, d.admCd(), t.source().name());
         }
         jdbc.update("DELETE FROM redevelopment_news WHERE pub_date < now() - interval '2 years'");
-        log.info("재개발 소식: {}개 동 검색, 기사 {}건 중 {}건 새로 저장", calls, fetched, saved);
+        log.info("재개발 소식: 검색 {}회, 글 {}건 중 {}건 새로 저장", calls, fetched, saved);
         return IngestResult.of(fetched, saved);
+    }
+
+    /**
+     * 블로그(postdate yyyyMMdd)·카페(날짜 없음, 수집 시각으로 둔다). 제목에 동 이름과 정비사업 단어가 모두 있어야 한다.
+     */
+    static Optional<News> toCommunity(JsonNode it, String admNm, String postdate) {
+        String title = clean(it.path("title").asString(""));
+        String core = admNm.replaceAll("(제?\\d+)?동$", "");
+        boolean named = !core.isEmpty() && (title.contains(core + "동") || title.contains(admNm)
+                || (core.length() >= 2 && java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(core) + "\\d")
+                        .matcher(title).find()));
+        if (!named || STRICT_WORDS.stream().noneMatch(title::contains)) {
+            return Optional.empty();
+        }
+        OffsetDateTime pub = OffsetDateTime.now();
+        if (postdate != null && postdate.length() == 8) {
+            try {
+                pub = java.time.LocalDate.parse(postdate, YMD).atStartOfDay(java.time.ZoneId.of("Asia/Seoul"))
+                        .toOffsetDateTime();
+            } catch (RuntimeException e) {
+                return Optional.empty();
+            }
+        }
+        if (pub.isBefore(OffsetDateTime.now().minusYears(1))) {
+            return Optional.empty();
+        }
+        String link = it.path("link").asString("");
+        String desc = clean(it.path("description").asString(""));
+        return link.isBlank() ? Optional.empty()
+                : Optional.of(new News(title, link, desc, stageOf(title + " " + desc), pub));
     }
 
     /** 하루 호출 수를 하나 올린다. 상한이면 false. */
     boolean reserveCall() {
-        Integer calls = jdbc.queryForObject("""
+        // 상한이면 ON CONFLICT 의 WHERE 가 막아 행이 안 돌아온다(queryForObject 는 예외라 목록으로 받는다).
+        List<Integer> calls = jdbc.queryForList("""
                 INSERT INTO api_call_count (api, day, calls) VALUES (?, current_date, 1)
                 ON CONFLICT (api, day) DO UPDATE SET calls = api_call_count.calls + 1
                 WHERE api_call_count.calls < ?
                 RETURNING calls
                 """, Integer.class, API, properties.naver().dailyLimit());
-        return calls != null;
+        return !calls.isEmpty();
     }
 
     /** 빈 값이면 멈춰야 한다(한도·인증 오류). */
-    private Optional<List<JsonNode>> search(String query) {
-        URI uri = URI.create(URL + "?display=30&start=1&sort=date&format=json&query="
+    private Optional<List<JsonNode>> search(Source source, String query) {
+        URI uri = URI.create(BASE + source.path + "?display=30&start=1&sort=date&format=json&query="
                 + URLEncoder.encode(query, StandardCharsets.UTF_8));
         try {
             String body = restClient.get().uri(uri)

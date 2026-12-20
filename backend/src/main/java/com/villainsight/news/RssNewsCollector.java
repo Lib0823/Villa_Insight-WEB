@@ -74,8 +74,8 @@ public class RssNewsCollector {
                     if (news.isPresent()) {
                         News n = news.get();
                         saved += jdbc.update("""
-                                INSERT INTO redevelopment_news (adm_cd, title, link, description, stage, pub_date)
-                                VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (adm_cd, link) DO NOTHING
+                                INSERT INTO redevelopment_news (adm_cd, title, link, description, stage, pub_date, source)
+                                VALUES (?, ?, ?, ?, ?, ?, 'RSS') ON CONFLICT (adm_cd, link) DO NOTHING
                                 """, d.admCd(), RedevelopmentNewsCollector.cut(n.title(), 300),
                                 RedevelopmentNewsCollector.cut(n.link(), 500),
                                 RedevelopmentNewsCollector.cut(n.description(), 1000), n.stage(),

@@ -21,6 +21,7 @@ const showItems = ref(false);
 
 // 재개발 추진 소식: 공식 정비구역 전 단계(주민 동의, 후보지 신청)를 기사로 보여 준다.
 const news = ref<RegionNews[]>([]);
+const SOURCE_TEXT: Record<RegionNews['source'], string> = { NEWS: '뉴스', RSS: '뉴스', BLOG: '블로그', CAFE: '카페' };
 watch(
   () => props.detail.region.admCd,
   async (admCd) => {
@@ -112,15 +113,15 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
     </div>
 
     <div v-if="news.length" class="card">
-      <h3>재개발 추진 소식 <span class="muted small">뉴스 · 최근 1년</span></h3>
+      <h3>재개발 추진 소식 <span class="muted small">뉴스·블로그·카페 · 최근 1년</span></h3>
       <ul class="news-list">
         <li v-for="n in news.slice(0, 8)" :key="n.link">
           <span v-if="n.stage" class="badge gray">{{ n.stage }}</span>
           <a :href="n.link" target="_blank" rel="noopener noreferrer">{{ n.title }}</a>
-          <span class="muted small"> · {{ n.pubDate.slice(0, 10) }}</span>
+          <span class="muted small"> · {{ SOURCE_TEXT[n.source] }}<template v-if="n.source !== 'CAFE'"> {{ n.pubDate.slice(0, 10) }}</template></span>
         </li>
       </ul>
-      <div class="sample-note">공식 지정 전 단계 소식은 확정이 아닙니다. 구청·조합 공지로 확인하세요.</div>
+      <div class="sample-note">공식 지정 전 단계 소식은 확정이 아닙니다. 블로그·카페 글은 개인 의견일 수 있으니 구청·조합 공지로 확인하세요.</div>
     </div>
 
     <div v-if="notices.length" class="card">
