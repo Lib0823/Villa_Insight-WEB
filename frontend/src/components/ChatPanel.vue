@@ -885,6 +885,8 @@ svg {
   font-size: 14px;
   line-height: 1.5;
   max-height: 160px;
+  box-shadow: none;
+  border-radius: 0;
 }
 
 .send {
