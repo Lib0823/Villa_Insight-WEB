@@ -145,8 +145,8 @@ public class ListingService {
         for (ListingDraft d : drafts) {
             var existing = repository.findBySourceAndExternalId(source, d.externalId());
             if (existing.isPresent()) {
-                if (d.askingPrice() != null && !d.askingPrice().equals(existing.get().getAskingPrice())) {
-                    existing.get().updateAskingPrice(d.askingPrice());
+                if (existing.get().getStatus() != Listing.Status.HIDDEN) {
+                    existing.get().refresh(d.title(), d.askingPrice(), d.closesAt(), d.floor());
                 }
                 continue;
             }
@@ -175,6 +175,20 @@ public class ListingService {
             created++;
         }
         return created;
+    }
+
+    /** 이번 수집에 안 온 자동 수집 매물을 닫는다(낙찰·마감·취소). 사람이 숨긴 것은 그대로 둔다. */
+    @Transactional
+    public int closeMissing(ListingSource source, Collection<String> seenExternalIds) {
+        Set<String> seen = new java.util.HashSet<>(seenExternalIds);
+        int closed = 0;
+        for (Listing l : repository.findBySourceAndStatus(source, Listing.Status.ACTIVE)) {
+            if (!seen.contains(l.getExternalId())) {
+                l.changeStatus(Listing.Status.CLOSED);
+                closed++;
+            }
+        }
+        return closed;
     }
 
     @Transactional

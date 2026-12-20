@@ -5,12 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.villainsight.trade.infra.PublicDataApiException;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 class OnbidListingAdapterTest {
 
     private final JsonMapper mapper = JsonMapper.builder().build();
+    private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 20, 12, 0, 0, 0, ZoneOffset.ofHours(9));
 
     private static final String PAGE = """
             {"response":{"header":{"resultCode":"00","resultMsg":"NORMAL SERVICE."},
@@ -33,7 +37,8 @@ class OnbidListingAdapterTest {
         assertThat(drafts).hasSize(1);
         var d = drafts.getFirst();
         assertThat(d.externalId()).isEqualTo("2026-01234-001");
-        assertThat(d.title()).isEqualTo("[공매] 서울특별시 강북구 번동 123 하늘빌라 302호");
+        assertThat(d.title()).isEqualTo("[공매] 서울특별시 강북구 번동 123 하늘빌라 302호 · 물건번호 2026-01234-001");
+        assertThat(d.floor()).isEqualTo(3);
         assertThat(d.address()).isEqualTo("서울특별시 강북구 번동");
         assertThat(d.umdNm()).isEqualTo("번동");
         assertThat(d.exclusiveArea()).isEqualByComparingTo(new BigDecimal("41.5"));
@@ -74,17 +79,50 @@ class OnbidListingAdapterTest {
     }
 
     @Test
-    void 진행중_회차를_먼저_고르고_미정_일정은_비운다() {
+    void 마감_전_가장_이른_회차를_고른다() {
         var page = OnbidListingAdapter.parse(mapper, """
                 {"body":{"items":{"item":[
-                  {"cltrMngNo":"C","pbctStatCd":"0001","cltrBidEndDt":"202612301600"},
-                  {"cltrMngNo":"C","pbctStatCd":"0002","cltrBidEndDt":"202612311600"},
-                  {"cltrMngNo":"C","pbctStatCd":"0001","cltrBidEndDt":"299901021600"}]}}}
+                  {"cltrMngNo":"C","cltrUsgSclsCtgrNm":"다세대주택","pbctStatCd":"0003","cltrBidEndDt":"202612011600","lowstBidPrcIndctCont":"300000000"},
+                  {"cltrMngNo":"C","cltrUsgSclsCtgrNm":"다세대주택","pbctStatCd":"0001","cltrBidEndDt":"202701201600","lowstBidPrcIndctCont":"240000000"},
+                  {"cltrMngNo":"C","cltrUsgSclsCtgrNm":"다세대주택","pbctStatCd":"0001","cltrBidEndDt":"202701061600","lowstBidPrcIndctCont":"270000000"},
+                  {"cltrMngNo":"C","cltrUsgSclsCtgrNm":"다세대주택","pbctStatCd":"0001","cltrBidEndDt":"299901021600"}]}}}
                 """);
-        var items = page.items();
-        assertThat(OnbidListingAdapter.rank(items.get(1))).isLessThan(OnbidListingAdapter.rank(items.get(0)));
-        assertThat(OnbidListingAdapter.rank(items.get(0))).isLessThan(OnbidListingAdapter.rank(items.get(2)));
+        var d = OnbidListingAdapter.pick(page.items(), NOW);
+        assertThat(d.askingPrice()).isEqualTo(27000L);
+        assertThat(d.closesAt().getDayOfMonth()).isEqualTo(6);
         assertThat(OnbidListingAdapter.parseBidTime("299901021600")).isNull();
+    }
+
+    @Test
+    void 지난_회차만_남았으면_수의계약일_때만_살_수_있다() {
+        var page = OnbidListingAdapter.parse(mapper, """
+                {"body":{"items":{"item":[
+                  {"cltrMngNo":"D","cltrUsgSclsCtgrNm":"도시형생활주택","onbidCltrNm":"수유동 201호","pbctStatCd":"0009","cltrBidEndDt":"202608311300","lowstBidPrcIndctCont":"297000000"},
+                  {"cltrMngNo":"E","cltrUsgSclsCtgrNm":"다세대주택","pbctStatCd":"0003","cltrBidEndDt":"202608311300"}]}}}
+                """);
+        var d = OnbidListingAdapter.pick(List.of(page.items().get(0)), NOW);
+        assertThat(d.title()).startsWith("[공매·수의계약] 수유동 201호");
+        assertThat(d.closesAt()).isNull();
+        assertThat(d.askingPrice()).isEqualTo(29700L);
+        assertThat(OnbidListingAdapter.pick(List.of(page.items().get(1)), NOW)).isNull();
+    }
+
+    @Test
+    void 물건명에서_층을_읽는다() {
+        assertThat(OnbidListingAdapter.floorOf("서울 강북구 번동 123 하늘빌라 302호")).isEqualTo(3);
+        assertThat(OnbidListingAdapter.floorOf("호안빌 1201호 다세대주택")).isEqualTo(12);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 B01호")).isEqualTo(0);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 지하층 1호")).isEqualTo(0);
+        assertThat(OnbidListingAdapter.floorOf("봉천동 1689-8 외 1필지 제2층 제301호")).isEqualTo(2);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라")).isNull();
+    }
+
+    @Test
+    void 오피스텔은_이름에_다세대가_있어도_뺀다() {
+        var page = OnbidListingAdapter.parse(mapper, """
+                {"body":{"items":{"item":{"cltrMngNo":"F","cltrUsgSclsCtgrNm":"오피스텔","onbidCltrNm":"다세대 오피스텔 101호","pbctStatCd":"0001"}}}}
+                """);
+        assertThat(OnbidListingAdapter.toDraft(page.items().getFirst())).isNull();
     }
 
     @Test

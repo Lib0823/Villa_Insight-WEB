@@ -28,5 +28,7 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
 
     List<Listing> findByCreatedAtAfterAndStatus(OffsetDateTime since, Listing.Status status);
 
+    List<Listing> findBySourceAndStatus(ListingSource source, Listing.Status status);
+
     List<Listing> findByIdIn(Collection<Long> ids);
 }

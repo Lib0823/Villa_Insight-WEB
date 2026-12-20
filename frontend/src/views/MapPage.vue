@@ -36,6 +36,8 @@ const NO_FILL = 'NONE';
 /** 지도에 순위 배지를 붙일 추천 동 수. */
 const RANK_BADGES = 10;
 const LISTING_SOURCES = ['ONBID', 'AUCTION', 'LH', 'MANUAL', 'CLIP'];
+/** 서울 전체 공매 매물이 500건 남짓이라 지도 핀에 다 꽂을 수 있게 넉넉히. */
+const ALL_LIMIT = 800;
 
 const route = useRoute();
 const router = useRouter();
@@ -53,6 +55,8 @@ const zoneHits = ref<ZoneHit[]>([]);
 const regionNotices = ref<ZoneNotice[]>([]);
 const recentNotices = ref<ZoneNotice[]>([]);
 const listings = ref<ListingItem[]>([]);
+/** 동에 매물이 없으면 같은 구 매물을 대신 보여 준다. */
+const listingScope = ref<'all' | 'dong' | 'sgg'>('all');
 const watchedRegions = ref<Set<string>>(new Set());
 const tab = ref<'region' | 'rank' | 'listings'>('rank');
 const showForm = ref(false);
@@ -107,7 +111,8 @@ async function loadBase() {
     recentNotices.value = await zoneApi.recentNotices(6);
     const overview = await watchApi.overview();
     watchedRegions.value = new Set(overview.regions.map((r) => r.admCd));
-    listings.value = await listingApi.list({ limit: 200, sources: LISTING_SOURCES });
+    listings.value = await listingApi.list({ limit: ALL_LIMIT, sources: LISTING_SOURCES });
+    listingScope.value = 'all';
   } catch (e) {
     loadError.value = `데이터를 불러오지 못했습니다: ${(e as Error).message}`;
   }
@@ -152,6 +157,16 @@ async function select(admCd: string) {
   detail.value = d;
   trend.value = t;
   listings.value = l;
+  listingScope.value = 'dong';
+  if (!l.length) {
+    // 행정동 코드 앞 5자리가 시군구 코드다.
+    listings.value = await listingApi.list({
+      sggCd: admCd.slice(0, 5),
+      limit: 100,
+      sources: LISTING_SOURCES,
+    });
+    listingScope.value = 'sgg';
+  }
   zoneHits.value = z;
   regionNotices.value = n;
   summary.value = await regionApi.summary('dong', admCd);
@@ -178,7 +193,8 @@ async function resetArea() {
   tab.value = 'rank';
   summary.value = await regionApi.summary('sido', SIDO);
   recommendations.value = await regionApi.recommendations(SIDO);
-  listings.value = await listingApi.list({ limit: 200, sources: LISTING_SOURCES });
+  listings.value = await listingApi.list({ limit: ALL_LIMIT, sources: LISTING_SOURCES });
+  listingScope.value = 'all';
 }
 
 async function toggleWatch() {
@@ -328,7 +344,15 @@ onMounted(async () => {
           </div>
           <div v-else class="card">
             <div class="row" style="justify-content: space-between">
-              <h3>{{ detail ? `${detail.region.admNm} 매물` : '공매·공고·내 매물' }}</h3>
+              <h3>
+                {{
+                  !detail
+                    ? '살 수 있는 매물 (공매·수의계약·내 매물)'
+                    : listingScope === 'sgg'
+                      ? `${detail.region.admNm}엔 지금 매물이 없어 같은 구 매물`
+                      : `${detail.region.admNm} 매물`
+                }}
+              </h3>
               <button class="small" @click="showForm = !showForm">+ 주소로 바로 분석</button>
             </div>
             <ListingForm
@@ -339,8 +363,9 @@ onMounted(async () => {
             />
             <ListingTable :listings="listings" />
             <div class="sample-note" style="margin-top: 8px">
-              중개업소 호가 매물은 공식 API가 없어 자동 수집하지 않습니다. 네이버부동산·KB부동산은 매물 분석 화면의
-              외부 링크로 보세요.
+              온비드 공매(입찰 예정·수의계약 가능)를 매시간 새로 받고, 낙찰·마감된 물건은 자동으로 내립니다.
+              중개업소 호가 매물은 공식 API가 없어 자동 수집하지 않으니, 마음에 드는 집은 "주소로 바로
+              분석"으로 넣어 보세요.
             </div>
           </div>
         </div>

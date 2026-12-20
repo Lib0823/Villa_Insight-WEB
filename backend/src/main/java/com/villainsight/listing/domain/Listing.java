@@ -105,6 +105,31 @@ public class Listing {
         touch();
     }
 
+    /** 수집 소스가 다시 보낸 값으로 바꾼다(회차가 넘어가면 최저가·마감·제목이 바뀐다). 닫혔던 매물은 다시 연다. */
+    public boolean refresh(String title, Long askingPrice, OffsetDateTime closesAt, Integer floor) {
+        boolean changed = !java.util.Objects.equals(this.title, title)
+                || !java.util.Objects.equals(this.askingPrice, askingPrice)
+                || !java.util.Objects.equals(this.closesAt, closesAt)
+                || (floor != null && !floor.equals(this.floor))
+                || this.status == Status.CLOSED;
+        if (!changed) {
+            return false;
+        }
+        this.title = title;
+        if (askingPrice != null) {
+            this.askingPrice = askingPrice;
+        }
+        this.closesAt = closesAt;
+        if (floor != null) {
+            this.floor = floor;
+        }
+        if (this.status == Status.CLOSED) {
+            this.status = Status.ACTIVE;
+        }
+        touch();
+        return true;
+    }
+
     public void changeStatus(Status status) {
         this.status = status;
         touch();
