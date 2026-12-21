@@ -478,15 +478,15 @@ watch(
   grid-template-columns: minmax(0, 1fr) 220px;
   gap: 16px;
   align-items: center;
-  background: linear-gradient(135deg, #f4f7ff, #ffffff 60%);
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface) 60%);
 }
 
 .hero.good {
-  background: linear-gradient(135deg, #ecf9f2, #ffffff 60%);
+  background: linear-gradient(135deg, var(--good-soft), var(--surface) 60%);
 }
 
 .hero.danger {
-  background: linear-gradient(135deg, #fdf0ef, #ffffff 60%);
+  background: linear-gradient(135deg, var(--danger-soft), var(--surface) 60%);
 }
 
 .big {

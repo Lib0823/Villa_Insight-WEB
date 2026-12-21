@@ -20,6 +20,8 @@ import {
   Tooltip,
 } from 'chart.js';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { useThemeStore } from '@/stores/theme';
+import { applyChartTheme } from '@/utils/chartTheme';
 
 Chart.register(
   ArcElement,
@@ -42,9 +44,6 @@ Chart.register(
 
 Chart.defaults.font.family =
   "'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif";
-Chart.defaults.color = '#6b7385';
-Chart.defaults.borderColor = '#edf0f5';
-Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(20, 26, 38, 0.92)';
 Chart.defaults.plugins.tooltip.padding = 10;
 Chart.defaults.plugins.tooltip.cornerRadius = 8;
 Chart.defaults.plugins.legend.labels.usePointStyle = true;
@@ -54,9 +53,11 @@ Chart.defaults.plugins.legend.labels.boxWidth = 8;
 const props = withDefaults(defineProps<{ config: ChartConfiguration; height?: number }>(), { height: 240 });
 const canvas = ref<HTMLCanvasElement>();
 let chart: Chart | undefined;
+const theme = useThemeStore();
 
 function draw() {
   chart?.destroy();
+  applyChartTheme(theme.isDark);
   if (!canvas.value) return;
   const cfg = props.config;
   chart = new Chart(canvas.value, {
@@ -68,6 +69,8 @@ function draw() {
 onMounted(draw);
 onUnmounted(() => chart?.destroy());
 watch(() => props.config, draw, { deep: true });
+// 테마가 바뀌면 축·격자·툴팁 색을 새로 넣어 다시 그린다.
+watch(() => theme.isDark, draw);
 </script>
 
 <template>

@@ -154,6 +154,6 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage));
   min-height: 420px;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--surface-2, #eef1f5);
+  background: var(--surface-2);
 }
 </style>

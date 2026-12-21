@@ -3,6 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // 첫 그림부터 저장된(또는 시스템) 테마를 붙여 흰 화면 깜빡임을 막는다. stores/theme.ts 와 같은 키.
+      (function () {
+        var m = null;
+        try { m = localStorage.getItem('villa-insight.theme'); } catch (e) {}
+        var dark = m === 'dark' || (m !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
     <title>Villa Insight · 빌라 투자 대시보드</title>
   </head>
   <body>

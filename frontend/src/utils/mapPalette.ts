@@ -22,13 +22,25 @@ export const GROUP_COLORS: Record<string, string> = {
   SUPPLY: '#8b5cf6',
 };
 
-/** 0~1 → 연한 회청색에서 진한 파랑까지 한 가지 색조. 구역 색과 겹치지 않게 점수 바탕은 단색으로 칠한다. */
-export function scoreTint(ratio: number): string {
+/**
+ * 0~1 → 한 가지 색조(파랑). 구역 색과 겹치지 않게 점수 바탕은 단색으로 칠한다.
+ * 라이트: 연한 회청색 → 진한 파랑. 다크: 어두운 남색 → 밝은 파랑(어두운 바탕에서 높은 점수가 빛나 보이게).
+ */
+export function scoreTint(ratio: number, dark = false): string {
   const r = Math.max(0, Math.min(1, ratio));
-  const from = [238, 242, 250];
-  const to = [30, 64, 175];
+  const from = dark ? [38, 46, 64] : [238, 242, 250];
+  const to = dark ? [108, 148, 255] : [30, 64, 175];
   const c = from.map((f, i) => Math.round(f + (to[i] - f) * Math.pow(r, 0.9)));
   return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 }
 
-export const SCORE_GRADIENT = `linear-gradient(90deg, ${scoreTint(0)}, ${scoreTint(0.5)}, ${scoreTint(1)})`;
+export function scoreGradient(dark = false): string {
+  return `linear-gradient(90deg, ${scoreTint(0, dark)}, ${scoreTint(0.5, dark)}, ${scoreTint(1, dark)})`;
+}
+
+/** 행정동 경계·강조선 색. 바탕 지도가 밝은지 어두운지에 맞춘다. */
+export function regionInk(dark: boolean) {
+  return dark
+    ? { selected: '#a9bdff', hover: '#e7eaf0', outline: '#8d96a7', edge: '#0e1218', empty: '#2a3140' }
+    : { selected: '#0b1f5c', hover: '#1d2330', outline: '#5b6472', edge: '#ffffff', empty: '#e9ecf1' };
+}

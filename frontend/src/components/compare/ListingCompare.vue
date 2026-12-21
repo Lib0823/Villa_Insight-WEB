@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { ChartConfiguration } from 'chart.js';
+import { useThemeStore } from '@/stores/theme';
+import { chartInk } from '@/utils/chartTheme';
 import { computed, onActivated, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import { listingApi, regionApi, watchApi } from '@/api';
@@ -74,7 +76,9 @@ function add(id: number, title: string) {
 const risks = (a: AnalysisResult) => a.riskChecks.filter((c) => c.status !== 'PASS').length;
 const blocks = (a: AnalysisResult) => a.riskChecks.filter((c) => c.status === 'BLOCK').length;
 
+const theme = useThemeStore();
 const moneyChart = computed<ChartConfiguration>(() => {
+  const ink = chartInk(theme.isDark);
   const as = picked.value.map((l) => analyses.value[l.id]);
   return {
     type: 'bar',
@@ -84,13 +88,13 @@ const moneyChart = computed<ChartConfiguration>(() => {
         {
           label: '필요 현금',
           data: as.map((a) => a.simulation.cashNeeded),
-          backgroundColor: '#c9d5fb',
+          backgroundColor: ink.soft,
           borderRadius: 6,
         },
         {
           label: '대출',
           data: as.map((a) => a.simulation.loan),
-          backgroundColor: '#e5e8ef',
+          backgroundColor: ink.muted,
           borderRadius: 6,
         },
         {

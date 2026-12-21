@@ -3,7 +3,8 @@ import L from 'leaflet';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import type { ListingItem, MapValues, ZoneFeatureProps, ZoneLayerView } from '@/api/types';
 import { escapeHtml, formatManwon, formatNumber } from '@/utils/format';
-import { LISTING_COLOR, SOURCE_COLORS, TRADE_DOT, scoreTint } from '@/utils/mapPalette';
+import { LISTING_COLOR, SOURCE_COLORS, TRADE_DOT, regionInk, scoreTint } from '@/utils/mapPalette';
+import { useThemeStore } from '@/stores/theme';
 
 /**
  * 지도 한 장에 네 겹을 얹는다(아래에서 위로).
@@ -27,6 +28,7 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [admCd: string]; openListing: [id: number] }>();
 
 const el = ref<HTMLDivElement>();
+const theme = useThemeStore();
 let map: L.Map | undefined;
 let regionLayer: L.GeoJSON | undefined;
 let zoneLayer: L.GeoJSON | undefined;
@@ -48,14 +50,16 @@ function scoreRange(): [number, number] {
 function regionStyle(admCd: string): L.PathOptions {
   const selected = admCd === props.selected;
   const hover = admCd === hovered;
+  const dark = theme.isDark;
+  const ink = regionInk(dark);
   const emphasis: L.PathOptions = {
     weight: selected ? 3 : hover ? 2 : 0.8,
-    color: selected ? '#0b1f5c' : hover ? '#1d2330' : undefined,
+    color: selected ? ink.selected : hover ? ink.hover : undefined,
   };
   if (!props.values) {
     // 점수 바탕을 끈 상태: 옅은 경계선만.
     return {
-      color: emphasis.color ?? '#5b6472',
+      color: emphasis.color ?? ink.outline,
       weight: emphasis.weight,
       opacity: selected || hover ? 1 : 0.4,
       fillColor: '#2f5bea',
@@ -65,10 +69,10 @@ function regionStyle(admCd: string): L.PathOptions {
   const v = props.values.values[admCd];
   const [min, max] = scoreRange();
   return {
-    color: emphasis.color ?? '#ffffff',
+    color: emphasis.color ?? ink.edge,
     weight: emphasis.weight,
     opacity: 1,
-    fillColor: v ? scoreTint((v.score - min) / Math.max(1e-9, max - min)) : '#e9ecf1',
+    fillColor: v ? scoreTint((v.score - min) / Math.max(1e-9, max - min), dark) : ink.empty,
     fillOpacity: v ? 0.62 : 0.3,
   };
 }
@@ -280,6 +284,7 @@ onUnmounted(() => {
 
 watch(() => props.geojson, renderRegions);
 watch(() => props.values, restyleRegions);
+watch(() => theme.isDark, restyleRegions);
 watch(() => [props.zones, props.zoneLayers], renderZones);
 watch(() => props.ranks, renderRanks);
 watch(() => [props.listings, props.showListings], renderMarkers);
@@ -313,6 +318,7 @@ defineExpose({ flyToSelected });
 .map :deep(.basemap) {
   filter: grayscale(1) brightness(1.06) contrast(0.85);
 }
+
 
 .map :deep(.rank-icon) {
   background: none;
@@ -367,17 +373,17 @@ defineExpose({ flyToSelected });
 }
 
 .map :deep(.tip-muted) {
-  color: #6b7385;
+  color: var(--muted);
   font-size: 11px;
 }
 
 .map :deep(.tip-warn) {
-  color: #d62f6f;
+  color: var(--pink);
   font-weight: 600;
 }
 
 .map :deep(.tip-rank) {
-  color: #b8860b;
+  color: var(--amber);
   font-weight: 700;
 }
 </style>

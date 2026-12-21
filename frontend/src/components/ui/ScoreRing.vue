@@ -47,7 +47,7 @@ const stroke = computed(() => props.color ?? scoreColor(ratio.value));
 
 .bg {
   fill: none;
-  stroke: #edf0f5;
+  stroke: var(--track);
   stroke-width: 10;
 }
 

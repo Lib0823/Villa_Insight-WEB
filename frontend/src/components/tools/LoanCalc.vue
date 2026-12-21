@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ChartConfiguration } from 'chart.js';
 import { computed, reactive, watch } from 'vue';
+import { useThemeStore } from '@/stores/theme';
+import { chartInk } from '@/utils/chartTheme';
 import ChartCanvas from '@/components/ui/ChartCanvas.vue';
 import Icon from '@/components/ui/Icon.vue';
 import KpiCard from '@/components/ui/KpiCard.vue';
@@ -32,6 +34,7 @@ const all = computed(() =>
   KINDS.map((k) => ({ ...k, ...loanSchedule(f.principal, f.rate, Math.max(1, f.years) * 12, k.value) })),
 );
 
+const theme = useThemeStore();
 const chart = computed<ChartConfiguration>(() => ({
   type: 'bar',
   data: {
@@ -57,8 +60,8 @@ const chart = computed<ChartConfiguration>(() => ({
         type: 'line',
         label: '남은 원금',
         data: s.value.rows.map((r) => Math.round(r.balance)),
-        borderColor: '#141a26',
-        backgroundColor: '#141a26',
+        borderColor: chartInk(theme.isDark).strong,
+        backgroundColor: chartInk(theme.isDark).strong,
         pointRadius: 0,
         tension: 0.2,
         yAxisID: 'y2',
