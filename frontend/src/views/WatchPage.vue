@@ -139,7 +139,7 @@ const regionBars = computed<ChartConfiguration>(() => {
     options: {
       indexAxis: 'y',
       plugins: { legend: { display: false } },
-      scales: { x: { min: 0, max: 1100, grid: { color: '#f0f2f6' } }, y: { grid: { display: false } } },
+      scales: { x: { min: 0, max: 1100, grid: {} }, y: { grid: { display: false } } },
     },
   };
 });
@@ -652,7 +652,7 @@ watch(
 }
 
 .lcard:hover {
-  border-color: #c7d3f7;
+  border-color: var(--accent-line);
   box-shadow: var(--shadow);
   transform: translateY(-1px);
 }
@@ -726,7 +726,7 @@ b.warn {
 
 .track {
   height: 6px;
-  background: #edf0f5;
+  background: var(--track);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -818,7 +818,7 @@ b.warn {
 }
 
 .aico.gray {
-  background: #eef0f4;
+  background: var(--track);
   color: var(--muted);
 }
 

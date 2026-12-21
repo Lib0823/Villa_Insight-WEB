@@ -73,7 +73,7 @@ const TONE: Record<NoticeCategory, string> = {
   height: 10px;
   border-radius: 50%;
   margin-top: 5px;
-  box-shadow: 0 0 0 3px #fff;
+  box-shadow: 0 0 0 3px var(--surface);
 }
 
 .body {
@@ -111,15 +111,15 @@ a.title:hover {
 
 .fact {
   font-size: 12px;
-  background: #fff4e6;
-  color: #b4530b;
+  background: var(--orange-soft);
+  color: var(--orange);
   border-radius: 6px;
   padding: 2px 6px;
   margin: 2px 0;
 }
 
 .fact.warn {
-  background: #fde7ef;
-  color: #b0204f;
+  background: var(--pink-soft);
+  color: var(--pink);
 }
 </style>

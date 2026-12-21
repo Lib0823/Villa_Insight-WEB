@@ -249,7 +249,7 @@ async function open(v: DongVilla) {
   gap: 4px;
 }
 .sort-tabs button.on {
-  background: var(--accent, #2563eb);
+  background: var(--accent);
   color: #fff;
   border-color: transparent;
 }
@@ -265,7 +265,7 @@ async function open(v: DongVilla) {
   text-align: left;
   padding: 8px 6px;
   border: 0;
-  border-top: 1px solid var(--border, #e5e7eb);
+  border-top: 1px solid var(--border);
   background: none;
   color: inherit;
   text-decoration: none;
@@ -273,24 +273,24 @@ async function open(v: DongVilla) {
   font: inherit;
 }
 .villa-row:hover {
-  background: var(--surface-2, #f5f7fa);
+  background: var(--surface-2);
 }
 .price {
   white-space: nowrap;
   font-weight: 600;
 }
 .good {
-  color: var(--good, #15803d);
+  color: var(--good);
 }
 .bad {
-  color: var(--danger, #dc2626);
+  color: var(--danger);
 }
 .badge {
   margin-left: 4px;
 }
 .badge.warn {
-  background: #fde68a;
-  color: #92400e;
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 .live-links {
   display: flex;
@@ -299,11 +299,11 @@ async function open(v: DongVilla) {
   padding: 8px;
   margin-bottom: 8px;
   border-radius: 8px;
-  background: var(--surface-2, #f5f7fa);
+  background: var(--surface-2);
 }
 .link-btn {
   padding: 4px 10px;
-  border: 1px solid var(--border, #d1d5db);
+  border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 13px;
   text-decoration: none;
@@ -318,8 +318,8 @@ async function open(v: DongVilla) {
   padding: 1px 8px;
   border-radius: 999px;
   font-size: 12px;
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 .price {
   text-align: right;

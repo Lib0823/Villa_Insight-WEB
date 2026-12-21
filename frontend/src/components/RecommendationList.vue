@@ -112,7 +112,7 @@ li.on {
   place-items: center;
   font-weight: 700;
   font-size: 13px;
-  background: #eef0f4;
+  background: var(--track);
   color: var(--text);
 }
 
@@ -159,7 +159,7 @@ li.on {
   display: flex;
   height: 8px;
   border-radius: 999px;
-  background: #eef0f4;
+  background: var(--track);
   overflow: hidden;
   margin: 6px 0 8px;
 }
@@ -178,7 +178,7 @@ li.on {
   font-size: 11px;
   border-radius: 999px;
   padding: 1px 8px;
-  background: #f1f3f6;
+  background: var(--track);
   color: var(--text);
 }
 

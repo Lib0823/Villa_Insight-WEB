@@ -27,7 +27,7 @@ const ratio = computed(() => (props.value === null ? 0 : Math.max(0, Math.min(1,
 
 .track {
   height: 6px;
-  background: #eef0f3;
+  background: var(--track);
   border-radius: 999px;
   overflow: hidden;
   margin-top: 4px;

@@ -58,7 +58,7 @@ defineProps<{
 
 .kpi.gray {
   --tone: var(--muted);
-  --tone-soft: #eef0f4;
+  --tone-soft: var(--track);
 }
 
 .top {

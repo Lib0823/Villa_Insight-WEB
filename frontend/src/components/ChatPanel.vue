@@ -468,7 +468,7 @@ svg {
   top: 52px;
   flex: none;
   height: calc(100vh - 52px);
-  background: #fbfbfd;
+  background: var(--chat-bg);
   border-left: 1px solid var(--border);
 }
 
@@ -554,7 +554,7 @@ svg {
 }
 
 .live.off {
-  background: #cbd5e1;
+  background: var(--border-strong);
   box-shadow: none;
 }
 
@@ -577,7 +577,7 @@ svg {
 
 .ibtn:hover:not(:disabled),
 .ibtn.on {
-  background: #eef1f6;
+  background: var(--track);
   color: var(--text);
 }
 
@@ -662,7 +662,7 @@ svg {
 }
 
 .q:hover:not(:disabled) {
-  border-color: #b9c7f7;
+  border-color: var(--accent-line);
   box-shadow: 0 2px 10px rgba(47, 91, 234, 0.08);
 }
 
@@ -720,10 +720,10 @@ svg {
   align-items: center;
   gap: 6px;
   padding: 3px 10px 3px 8px;
-  border: 1px solid #dfe6dd;
+  border: 1px solid color-mix(in srgb, var(--good) 22%, transparent);
   border-radius: 999px;
-  background: #f3f8f2;
-  color: #2f7a43;
+  background: var(--good-soft);
+  color: var(--good);
   font: inherit;
   font-size: 11.5px;
   font-weight: 600;
@@ -755,7 +755,7 @@ svg {
 .tool {
   padding: 1px 8px;
   border-radius: 6px;
-  background: #eef1f6;
+  background: var(--track);
   color: var(--muted);
   font-size: 11.5px;
 }
@@ -812,7 +812,7 @@ svg {
 
 .alert.warn {
   background: var(--warn-soft);
-  color: #8a5a00;
+  color: var(--amber);
 }
 
 .alert.danger {
@@ -823,7 +823,7 @@ svg {
 /* ---------- 입력 ---------- */
 .bottom {
   padding: 8px 12px 10px;
-  background: linear-gradient(to bottom, rgba(251, 251, 253, 0), #fbfbfd 18px);
+  background: linear-gradient(to bottom, transparent, var(--chat-bg) 18px);
 }
 
 .ctx {
@@ -866,12 +866,12 @@ svg {
 }
 
 .composer:focus-within {
-  border-color: #a9bbf6;
+  border-color: var(--accent-line);
   box-shadow: 0 0 0 4px rgba(47, 91, 234, 0.08);
 }
 
 .composer.disabled {
-  background: #f4f5f8;
+  background: var(--surface-2);
 }
 
 .composer textarea {
@@ -907,7 +907,7 @@ svg {
 }
 
 .send:disabled {
-  background: #d5dbe6;
+  background: var(--border-strong);
   cursor: default;
 }
 
@@ -923,7 +923,7 @@ svg {
 .foot {
   margin: 6px 4px 0;
   font-size: 11px;
-  color: #98a0b0;
+  color: var(--faint);
   text-align: center;
 }
 
@@ -987,7 +987,7 @@ svg {
 }
 
 .sessions li:hover {
-  background: #eef1f6;
+  background: var(--track);
 }
 
 .sessions li.current {
@@ -1030,7 +1030,7 @@ svg {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #e4e8f0;
+  background: var(--track-strong);
   text-align: center;
   line-height: 18px;
 }
@@ -1100,14 +1100,14 @@ svg {
 }
 
 .md :deep(code) {
-  background: #eef1f6;
+  background: var(--track);
   padding: 1px 5px;
   border-radius: 5px;
   font-size: 12px;
 }
 
 .md :deep(pre) {
-  background: #eef1f6;
+  background: var(--track);
   padding: 10px;
   border-radius: 10px;
   overflow-x: auto;
@@ -1131,7 +1131,7 @@ svg {
 .md :deep(td) {
   padding: 6px 8px;
   text-align: left;
-  border-bottom: 1px solid #eef0f4;
+  border-bottom: 1px solid var(--track);
   white-space: nowrap;
 }
 
@@ -1140,7 +1140,7 @@ svg {
 }
 
 .md :deep(th) {
-  background: #f6f7fa;
+  background: var(--surface-2);
   font-weight: 600;
   color: var(--muted);
 }
@@ -1148,8 +1148,8 @@ svg {
 .md :deep(blockquote) {
   margin: 8px 0;
   padding: 6px 12px;
-  border-left: 3px solid #c9d4f8;
-  background: #f5f7fe;
+  border-left: 3px solid var(--accent-line);
+  background: var(--accent-soft);
   border-radius: 0 8px 8px 0;
   color: var(--text);
 }

@@ -25,7 +25,8 @@ import RecommendationList from '@/components/RecommendationList.vue';
 import RegionMap from '@/components/RegionMap.vue';
 import RegionPanel from '@/components/RegionPanel.vue';
 import StatsStrip from '@/components/StatsStrip.vue';
-import { SCORE_GRADIENT } from '@/utils/mapPalette';
+import { scoreGradient } from '@/utils/mapPalette';
+import { useThemeStore } from '@/stores/theme';
 import { isMobile } from '@/utils/viewport';
 import { mapContext, regionSnapshot } from '@/utils/screenContext';
 import { useScreenStore } from '@/stores/screen';
@@ -41,6 +42,7 @@ const ALL_LIMIT = 800;
 
 const route = useRoute();
 const router = useRouter();
+const theme = useThemeStore();
 
 const geojson = ref<GeoJSON.FeatureCollection | null>(null);
 const layers = ref<MapLayer[]>([]);
@@ -306,7 +308,7 @@ onMounted(async () => {
         />
         <div v-if="values" class="scale-legend">
           <div class="scale-title">{{ values.label }}</div>
-          <div class="scale" :style="{ background: SCORE_GRADIENT }"></div>
+          <div class="scale" :style="{ background: scoreGradient(theme.isDark) }"></div>
           <div class="scale-ends"><span>낮음</span><span>높음 (좋음)</span></div>
           <div class="rank-hint"><span class="badge-dot">1</span> 추천 순위 TOP {{ ranks.length }}</div>
         </div>
@@ -458,7 +460,7 @@ onMounted(async () => {
   bottom: 14px;
   left: 12px;
   z-index: 900;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--glass);
   padding: 8px 12px;
   border-radius: 10px;
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.16);
@@ -518,7 +520,7 @@ onMounted(async () => {
   display: flex;
   gap: 4px;
   margin-bottom: 8px;
-  background: #e9ecf1;
+  background: var(--track);
   padding: 4px;
   border-radius: 10px;
 }

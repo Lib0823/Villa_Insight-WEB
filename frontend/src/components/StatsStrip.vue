@@ -62,7 +62,7 @@ const ratioTone = computed(() => {
   flex: none;
   padding: 4px 10px;
   border-radius: 8px;
-  background: #f6f7fa;
+  background: var(--surface-2);
   min-width: 84px;
   white-space: nowrap;
 }
@@ -118,7 +118,7 @@ const ratioTone = computed(() => {
 .meter {
   height: 4px;
   border-radius: 999px;
-  background: #e3e6eb;
+  background: var(--track-strong);
   margin-top: 3px;
   overflow: hidden;
 }

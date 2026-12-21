@@ -279,7 +279,7 @@ watch(
   margin-left: -2px;
   border-radius: 2px;
   background: var(--text);
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 0 0 2px var(--surface);
   transition: left 0.3s ease;
 }
 

@@ -53,7 +53,7 @@ function clear() {
 <style scoped>
 .n {
   font-size: 11px;
-  background: #e3e7ef;
+  background: var(--track-strong);
   color: var(--muted);
   border-radius: 999px;
   padding: 0 6px;

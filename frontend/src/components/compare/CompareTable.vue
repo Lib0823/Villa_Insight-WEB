@@ -129,7 +129,7 @@ function width(row: CompareRow, v: number | null) {
 }
 
 td.best {
-  background: #f1fbf5;
+  background: var(--good-soft);
 }
 
 .cell {
@@ -159,7 +159,7 @@ td.best .val {
 
 .track {
   height: 5px;
-  background: #edf0f5;
+  background: var(--track);
   border-radius: 999px;
   margin-top: 5px;
   overflow: hidden;

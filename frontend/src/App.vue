@@ -8,10 +8,14 @@ import ChatPanel from '@/components/ChatPanel.vue';
 import Icon from '@/components/ui/Icon.vue';
 import { useCompareStore } from '@/stores/compare';
 import { useToastStore } from '@/stores/toast';
+import { useThemeStore } from '@/stores/theme';
 
 const alerts = useAlertStore();
 const compare = useCompareStore();
 const toast = useToastStore();
+const theme = useThemeStore();
+const THEME_LABEL = { system: '시스템 설정', light: '라이트', dark: '다크' } as const;
+const THEME_ICON = { system: 'monitor', light: 'sun', dark: 'moon' } as const;
 const status = ref<SystemStatus | null>(null);
 let timer: number | undefined;
 
@@ -65,6 +69,16 @@ onUnmounted(() => window.clearTimeout(timer));
     <div class="status small" v-if="status && status.phase !== 'READY'">
       <span class="badge" :class="status.phase === 'FAILED' ? 'danger' : 'warn'">{{ status.message }}</span>
     </div>
+    <button
+      class="theme-btn ghost"
+      type="button"
+      :title="`테마: ${THEME_LABEL[theme.mode]} (눌러서 바꾸기)`"
+      :aria-label="`테마 ${THEME_LABEL[theme.mode]}, 눌러서 바꾸기`"
+      @click="theme.cycle()"
+    >
+      <Icon :name="THEME_ICON[theme.mode]" :size="18" />
+      <span class="theme-label">{{ THEME_LABEL[theme.mode] }}</span>
+    </button>
   </header>
   <div class="shell">
     <main>
@@ -91,7 +105,7 @@ onUnmounted(() => window.clearTimeout(timer));
   gap: 28px;
   padding: 0 20px;
   height: 56px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--topbar-bg);
   backdrop-filter: saturate(1.6) blur(10px);
   border-bottom: 1px solid var(--border);
 }
@@ -178,6 +192,22 @@ nav a.router-link-active {
   margin-left: auto;
 }
 
+.theme-btn {
+  flex: none;
+  margin-left: auto;
+  padding: 6px 10px;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.status + .theme-btn {
+  margin-left: 0;
+}
+
+.theme-label {
+  font-size: 12px;
+}
+
 .toasts {
   position: fixed;
   left: 50%;
@@ -198,7 +228,7 @@ nav a.router-link-active {
   gap: 10px;
   padding: 10px 14px 10px 12px;
   border-radius: 12px;
-  background: rgba(20, 26, 38, 0.94);
+  background: var(--toast-bg);
   color: #fff;
   font-size: 13px;
   font-weight: 500;
@@ -237,6 +267,10 @@ nav a.router-link-active {
   }
 
   .name {
+    display: none;
+  }
+
+  .theme-label {
     display: none;
   }
 }

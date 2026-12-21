@@ -276,9 +276,9 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
 }
 
 .watch.on {
-  color: #b8860b;
-  border-color: #e9c46a;
-  background: #fff8e1;
+  color: var(--amber);
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
 }
 
 .hero-body {
@@ -296,7 +296,7 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
 
 .gauge-bg {
   fill: none;
-  stroke: #eef0f4;
+  stroke: var(--track);
   stroke-width: 10;
 }
 
@@ -370,7 +370,7 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
 
 .pill.warn {
   background: var(--warn-soft);
-  color: #9a6b00;
+  color: var(--amber);
 }
 
 .chips {
@@ -384,7 +384,7 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
   font-size: 11px;
   border-radius: 999px;
   padding: 1px 8px;
-  background: #f1f3f6;
+  background: var(--track);
   margin-right: 4px;
 }
 
@@ -399,8 +399,8 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
 }
 
 .chip.strong {
-  background: #fde7ef;
-  color: #b0204f;
+  background: var(--pink-soft);
+  color: var(--pink);
   font-weight: 600;
 }
 
@@ -415,12 +415,12 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
 }
 
 .alert-card {
-  border-color: #f3b6c8;
-  background: #fff7f9;
+  border-color: var(--pink-line);
+  background: var(--pink-soft);
 }
 
 .alert-card h3 {
-  color: #b0204f;
+  color: var(--pink);
 }
 
 .warn-row,
@@ -455,7 +455,7 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
 .share {
   height: 5px;
   border-radius: 999px;
-  background: #eef0f4;
+  background: var(--track);
   overflow: hidden;
   margin: 3px 0 4px;
 }
@@ -536,7 +536,7 @@ const change = computed(() => props.detail.stat?.priceChange12m ?? null);
 .item-bar {
   height: 6px;
   border-radius: 999px;
-  background: #eef0f4;
+  background: var(--track);
   overflow: hidden;
 }
 

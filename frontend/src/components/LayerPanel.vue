@@ -141,7 +141,7 @@ function swatchStyle(l: ZoneLayerView) {
   width: 220px;
   max-height: calc(100% - 24px);
   overflow: auto;
-  background: rgba(255, 255, 255, 0.97);
+  background: var(--glass);
   border-radius: 12px;
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.16);
   font-size: 13px;
@@ -171,7 +171,7 @@ function swatchStyle(l: ZoneLayerView) {
 .sample {
   font-size: 10px;
   font-weight: 600;
-  color: #9a6b00;
+  color: var(--amber);
   background: var(--warn-soft);
   border-radius: 4px;
   padding: 1px 5px;
@@ -212,7 +212,7 @@ function swatchStyle(l: ZoneLayerView) {
 
 .expand {
   border: none;
-  background: #f1f3f6;
+  background: var(--track);
   width: 20px;
   height: 20px;
   border-radius: 5px;
@@ -286,7 +286,7 @@ function swatchStyle(l: ZoneLayerView) {
   width: 28px;
   height: 16px;
   border-radius: 999px;
-  background: #cfd5df;
+  background: var(--border-strong);
   position: relative;
   transition: background 0.15s;
 }
@@ -349,6 +349,6 @@ function swatchStyle(l: ZoneLayerView) {
 }
 .legend-note {
   width: 100%;
-  color: var(--muted, #6b7280);
+  color: var(--muted);
 }
 </style>

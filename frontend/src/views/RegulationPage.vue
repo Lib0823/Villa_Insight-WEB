@@ -343,13 +343,13 @@ watch(
 }
 
 .banner.good {
-  background: linear-gradient(135deg, #e9f7f0, #f6fcf9);
-  border-color: #bfe5d1;
+  background: linear-gradient(135deg, var(--good-soft), var(--surface));
+  border-color: color-mix(in srgb, var(--good) 30%, transparent);
 }
 
 .banner.danger {
-  background: linear-gradient(135deg, #fdeceb, #fff7f6);
-  border-color: #f3c2bd;
+  background: linear-gradient(135deg, var(--danger-soft), var(--surface));
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
 }
 
 .banner h2 {
@@ -375,7 +375,7 @@ watch(
 }
 
 .conflict {
-  background: rgba(255, 255, 255, 0.7);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   border-radius: 10px;
   padding: 8px 12px;
   margin-top: 8px;
@@ -601,7 +601,7 @@ watch(
 
 .rule {
   border: 1px solid var(--border);
-  border-left: 4px solid #c9ced9;
+  border-left: 4px solid var(--border-strong);
   border-radius: 12px;
   padding: 10px 14px;
   display: flex;

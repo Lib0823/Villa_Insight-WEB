@@ -19,6 +19,30 @@
   --danger-soft: #fdeceb;
   --violet: #6d4ae0;
   --violet-soft: #f0ecfd;
+  /* 옅은 회색 바탕: 막대 트랙, 회색 배지, 칩 */
+  --track: #eef0f4;
+  --track-strong: #e3e7ef;
+  --seg-bg: #e9ecf2;
+  --accent-soft-2: #dbe5fd;
+  /* 흰 글씨가 올라가는 채운 버튼 바탕 */
+  --accent-fill: #2f5bea;
+  --accent-fill-hover: #1f45c9;
+  --accent-ring: rgba(47, 91, 234, 0.15);
+  --accent-line: #c9d4f8;
+  /* 보조 색조(규제·주의 표시) */
+  --pink: #b0204f;
+  --pink-soft: #fde7ef;
+  --pink-line: #f3b6c8;
+  --amber: #9a6b00;
+  --amber-soft: #fff8e1;
+  --amber-line: #e9c46a;
+  --orange: #b4530b;
+  --orange-soft: #fff4e6;
+  /* 지도 위에 뜨는 반투명 패널, 상단 바 */
+  --glass: rgba(255, 255, 255, 0.96);
+  --topbar-bg: rgba(255, 255, 255, 0.92);
+  --toast-bg: rgba(20, 26, 38, 0.94);
+  --chat-bg: #fbfbfd;
   --radius: 14px;
   --radius-sm: 10px;
   --shadow-sm: 0 1px 2px rgba(20, 26, 38, 0.04), 0 1px 3px rgba(20, 26, 38, 0.06);
@@ -33,12 +57,125 @@
   letter-spacing: -0.01em;
 }
 
+/* 다크 테마: 같은 이름의 변수만 바꿔서 화면 전체가 따라오게 한다. */
+:root[data-theme='dark'] {
+  --bg: #0e1218;
+  --surface: #161b24;
+  --surface-2: #1c222d;
+  --border: #283040;
+  --border-strong: #363f50;
+  --text: #e7eaf0;
+  --text-2: #c2c8d3;
+  --muted: #8d96a7;
+  --faint: #646d7e;
+  --accent: #6286ff;
+  --accent-strong: #86a2ff;
+  --accent-soft: rgba(98, 134, 255, 0.16);
+  --good: #3ecf8e;
+  --good-soft: rgba(62, 207, 142, 0.14);
+  --warn: #f2b13d;
+  --warn-soft: rgba(242, 177, 61, 0.14);
+  --danger: #ff6d61;
+  --danger-soft: rgba(255, 109, 97, 0.15);
+  --violet: #a78bff;
+  --violet-soft: rgba(167, 139, 255, 0.16);
+  --track: #252c39;
+  --track-strong: #2d3545;
+  --seg-bg: #0f141b;
+  --accent-soft-2: rgba(98, 134, 255, 0.26);
+  --accent-fill: #4467ee;
+  --accent-fill-hover: #5679f5;
+  --accent-ring: rgba(98, 134, 255, 0.28);
+  --accent-line: #34478a;
+  --pink: #ff7aa8;
+  --pink-soft: rgba(255, 122, 168, 0.14);
+  --pink-line: #6b2a43;
+  --amber: #f0c060;
+  --amber-soft: rgba(240, 192, 96, 0.12);
+  --amber-line: #6b5420;
+  --orange: #ff9d5c;
+  --orange-soft: rgba(255, 157, 92, 0.13);
+  --glass: rgba(22, 27, 36, 0.94);
+  --topbar-bg: rgba(18, 23, 31, 0.88);
+  --toast-bg: rgba(38, 45, 60, 0.97);
+  --chat-bg: #12171f;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.25);
+  --shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+
 * {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
+}
+
+/* 다크에서 스크롤바·날짜 입력 등 브라우저 기본 부품도 어둡게 */
+:root[data-theme='dark'] ::selection {
+  background: rgba(98, 134, 255, 0.35);
+}
+
+/* Leaflet 기본 부품(줌 버튼, 툴팁, 출처 표기)을 테마 색으로 */
+.leaflet-container {
+  background: var(--track);
+  font-family: inherit;
+}
+
+.leaflet-tooltip,
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+
+.leaflet-tooltip-top::before {
+  border-top-color: var(--surface);
+}
+
+.leaflet-tooltip-bottom::before {
+  border-bottom-color: var(--surface);
+}
+
+.leaflet-tooltip-left::before {
+  border-left-color: var(--surface);
+}
+
+.leaflet-tooltip-right::before {
+  border-right-color: var(--surface);
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover {
+  background: var(--surface);
+  color: var(--text);
+  border-bottom-color: var(--border);
+}
+
+.leaflet-bar a:hover {
+  background: var(--surface-2);
+}
+
+.leaflet-bar {
+  border-color: var(--border) !important;
+}
+
+.leaflet-control-attribution {
+  background: var(--glass) !important;
+  color: var(--muted);
+}
+
+/* 다크: 밝은 OSM 타일을 뒤집어 어두운 회색 지도로 만든다(별도 타일 서버 없이).
+   점수·구역 색은 다른 칸(pane)이라 필터 영향을 받지 않는다. */
+:root[data-theme='dark'] .leaflet-layer.basemap {
+  filter: grayscale(1) invert(1) brightness(0.92) contrast(0.82) !important;
+}
+
+.leaflet-control-attribution a {
+  color: var(--accent);
 }
 
 a {
@@ -160,16 +297,16 @@ button:hover,
 
 button.primary,
 .btn.primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
-  border-color: var(--accent);
-  box-shadow: 0 1px 2px rgba(47, 91, 234, 0.3);
+  border-color: var(--accent-fill);
+  box-shadow: 0 1px 2px var(--accent-ring);
 }
 
 button.primary:hover,
 .btn.primary:hover {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
+  background: var(--accent-fill-hover);
+  border-color: var(--accent-fill-hover);
   color: #fff;
 }
 
@@ -195,7 +332,7 @@ button.soft,
 
 button.soft:hover,
 .btn.soft:hover {
-  background: #dbe5fd;
+  background: var(--accent-soft-2);
 }
 
 button.small,
@@ -230,7 +367,7 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(47, 91, 234, 0.15);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 input[type='checkbox'],
@@ -296,7 +433,7 @@ th {
 }
 
 .badge.gray {
-  background: #eef0f4;
+  background: var(--track);
   color: var(--muted);
 }
 
@@ -351,7 +488,7 @@ th {
 /* 세그먼트 버튼(탭) */
 .seg {
   display: inline-flex;
-  background: #e9ecf2;
+  background: var(--seg-bg);
   border-radius: 11px;
   padding: 3px;
   gap: 2px;
