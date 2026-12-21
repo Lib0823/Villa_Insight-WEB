@@ -37,4 +37,25 @@ class HoldingTaxCalculatorTest {
         assertThat(high.tax()).isPositive();
         assertThat(high.longTermDeductionPercent()).isEqualTo(24 + 8);
     }
+
+    @Test
+    void 일세대일주택도_2년_거주를_못_채우면_일반_장기보유공제() {
+        // 비조정지역 1주택, 6년 보유·거주 0년, 양도가 15억: 표1(연 2%) 12%
+        var r = calc.capitalGains(30_000, 150_000, 6, 0, true);
+        assertThat(r.longTermDeductionPercent()).isEqualTo(12);
+    }
+
+    @Test
+    void 조정대상지역_다주택_중과는_가산세율과_장기보유공제_배제() {
+        // 양도차익 1억, 6년 보유: 공제 없음 → 과표 9,750만
+        var two = calc.capitalGains(10_000, 40_000, 6, 0, false, 2);
+        assertThat(two.longTermDeductionPercent()).isZero();
+        assertThat(two.taxableGain()).isEqualTo(9_750);
+        // 9,750 × 35% − 1,544 = 1,868.5, 중과 9,750 × 20% = 1,950 → 3,818.5 × 1.1
+        assertThat(two.tax()).isEqualTo(Math.round((9_750 * 0.35 - 1_544 + 9_750 * 0.20) * 1.1));
+        var three = calc.capitalGains(10_000, 40_000, 6, 0, false, 3);
+        assertThat(three.tax()).isEqualTo(Math.round((9_750 * 0.35 - 1_544 + 9_750 * 0.30) * 1.1));
+        // 비과세 대상이면 중과 인자는 무시
+        assertThat(calc.capitalGains(10_000, 110_000, 6, 2, true, 2).tax()).isZero();
+    }
 }

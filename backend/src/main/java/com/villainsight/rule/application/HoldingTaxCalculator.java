@@ -9,7 +9,9 @@ import org.springframework.stereotype.Component;
  *   → 누진세율(1주택 9억 이하는 특례세율), 지방교육세 20%, 도시지역분 0.14%.</li>
  *   <li>종합부동산세: 공시가 합계가 기본공제(1주택 12억, 그 외 9억)를 넘으면 경고만 하고 계산하지 않는다.</li>
  *   <li>양도세: 기본공제 250만 원, 장기보유특별공제(3년 이상 연 2%, 1세대1주택은 보유 4%·거주 4%),
- *   1세대1주택 12억 초과분 안분, 누진세율 6~45%, 지방소득세 10%.</li>
+ *   1세대1주택 12억 초과분 안분, 누진세율 6~45%, 지방소득세 10%.
+ *   1세대1주택 공제(보유 4%·거주 4%)는 거주 2년 이상일 때만, 못 채우면 일반 공제(연 2%)를 쓴다.
+ *   조정대상지역 다주택 중과(2026-05-10 재개): 2주택 +20%p, 3주택 이상 +30%p, 장기보유공제 배제.</li>
  * </ul>
  */
 @Component
@@ -60,6 +62,14 @@ public class HoldingTaxCalculator {
      * @param oneHouseExempt 1세대1주택 비과세 요건 충족 여부(12억 초과분만 과세)
      */
     public CapitalGainsTax capitalGains(long gain, long salePrice, int holdYears, int liveYears, boolean oneHouseExempt) {
+        return capitalGains(gain, salePrice, holdYears, liveYears, oneHouseExempt, 0);
+    }
+
+    /**
+     * @param heavyHouses 조정대상지역 주택을 팔 때 세대 보유 주택 수(2 이상이면 중과). 중과가 아니면 0.
+     */
+    public CapitalGainsTax capitalGains(long gain, long salePrice, int holdYears, int liveYears, boolean oneHouseExempt,
+                                        int heavyHouses) {
         if (gain <= 0) {
             return new CapitalGainsTax(0, 0, 0, "양도차익 없음");
         }
@@ -71,15 +81,27 @@ public class HoldingTaxCalculator {
                 return new CapitalGainsTax(0, 0, 0, "1세대1주택 비과세(양도가 12억 이하)");
             }
             taxable = Math.round(gain * (salePrice - HIGH_PRICE_LINE) / (double) salePrice);
-            ltdPercent = holdYears < 3 ? 0 : Math.min(40, holdYears * 4) + (liveYears < 2 ? 0 : Math.min(40, liveYears * 4));
+            if (holdYears < 3) {
+                ltdPercent = 0;
+            } else if (liveYears < 2) {
+                // 표2(보유 4%+거주 4%)는 2년 이상 거주가 조건이다. 거주를 못 채우면 표1(연 2%)로 공제한다.
+                ltdPercent = Math.min(30, holdYears * 2);
+            } else {
+                ltdPercent = Math.min(40, holdYears * 4) + Math.min(40, liveYears * 4);
+            }
             basis = "1세대1주택 12억 초과분 과세, 장기보유공제 " + (int) ltdPercent + "%";
+        } else if (heavyHouses >= 2) {
+            ltdPercent = 0;
+            basis = "조정대상지역 " + (heavyHouses >= 3 ? "3주택 이상 중과 +30%p" : "2주택 중과 +20%p")
+                    + ", 장기보유공제 배제";
         } else {
             ltdPercent = holdYears < 3 ? 0 : Math.min(30, holdYears * 2);
             basis = "일반 과세, 장기보유공제 " + (int) ltdPercent + "%";
         }
         long afterLtd = Math.round(taxable * (1 - ltdPercent / 100.0));
         long base = Math.max(0, afterLtd - BASIC_DEDUCTION);
-        long tax = Math.round(progressive(base) * 1.1);
+        double surcharge = oneHouseExempt ? 0 : heavyHouses >= 3 ? 0.30 : heavyHouses == 2 ? 0.20 : 0;
+        long tax = Math.round((progressive(base) + base * surcharge) * 1.1);
         return new CapitalGainsTax(base, ltdPercent, tax, basis + ", 기본공제 250만, 지방소득세 포함");
     }
 

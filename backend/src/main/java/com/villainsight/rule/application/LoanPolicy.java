@@ -11,6 +11,9 @@ public class LoanPolicy {
     public static final double DSR_LIMIT = 40.0;
     private static final long REGULATED_LIMIT = 60_000;
     private static final long REGULATED_LIMIT_PRICE_CAP = 150_000;
+    private static final long REGULATED_MID_LIMIT = 40_000;
+    private static final long REGULATED_MID_PRICE_CAP = 250_000;
+    private static final long REGULATED_HIGH_LIMIT = 20_000;
 
     public record LoanTerms(double ltvPercent, long maxLoan, String note) {
     }
@@ -29,7 +32,9 @@ public class LoanPolicy {
                 ltv = firstTimeBuyer ? 70 : 40;
                 note = firstTimeBuyer ? "규제지역 생애최초 LTV 70%" : "규제지역 무주택 LTV 40%";
             }
-            long limit = price <= REGULATED_LIMIT_PRICE_CAP ? REGULATED_LIMIT : 40_000;
+            // 10·15 대책: 시가 15억 이하 6억, 15~25억 4억, 25억 초과 2억
+            long limit = price <= REGULATED_LIMIT_PRICE_CAP ? REGULATED_LIMIT
+                    : price <= REGULATED_MID_PRICE_CAP ? REGULATED_MID_LIMIT : REGULATED_HIGH_LIMIT;
             long loan = Math.min(Math.round(price * ltv / 100.0), limit);
             return new LoanTerms(ltv, loan, note + ", 한도 " + limit / 10_000 + "억, 6개월 안 전입");
         }

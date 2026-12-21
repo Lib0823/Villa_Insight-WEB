@@ -114,7 +114,11 @@ public class HoldingSimulator {
         if (in.adjustedArea() && liveMonths < 24) {
             exemption = false;
         }
-        var cgtResult = holdingTax.capitalGains(gain, salePrice, HOLD_MONTHS / 12, liveMonths / 12, exemption);
+        // 비과세가 안 되고 팔 때도 다른 집을 가진 채라면(일시적 2주택 처분 계획 없음) 조정대상지역 중과 대상이다.
+        int housesAtSale = profile.temporaryTwoHouse() ? 1 : houses + 1;
+        int heavyHouses = !exemption && in.adjustedArea() && housesAtSale >= 2 ? housesAtSale : 0;
+        var cgtResult = holdingTax.capitalGains(gain, salePrice, HOLD_MONTHS / 12, liveMonths / 12, exemption,
+                heavyHouses);
         long cgt = cgtResult.tax();
         long netProfit = gain - cgt - totalInterest + totalRent - totalHoldingTax;
         double totalReturn = netProfit * 100.0 / Math.max(1, cashNeeded);
@@ -130,13 +134,21 @@ public class HoldingSimulator {
         if (!gap && in.adjustedArea() && plan == HoldPlan.RENT_NOW) {
             warnings.add("조정대상지역에서 바로 임대하면 2년 거주를 못 채워 비과세가 안 되고, 6개월 내 전입 조건과 충돌합니다");
         }
+        if (!gap && loan > 0 && in.adjustedArea() && houses == 1
+                && profile.getOfficetelDisposal() == UserProfile.OfficetelDisposal.KEEP) {
+            warnings.add("규제지역 1주택자 대출은 기존 집을 6개월 안에 처분하는 조건입니다. 계속 보유 계획이면 이 대출이 안 나올 수 있습니다"
+                    + " (주거용 오피스텔을 주택 수에 넣는지는 은행에 확인)");
+        }
         if (loan == 0 && policy.ltvPercent() == 0) {
             warnings.add(policy.note());
         }
         if (dsr != null && dsr > LoanPolicy.DSR_LIMIT) {
             warnings.add(String.format("스트레스 DSR %.0f%%로 40%% 한도를 넘어 대출이 줄어듭니다", dsr));
         }
-        if (!exemption) {
+        if (heavyHouses >= 2 && gain > 0) {
+            warnings.add("다른 집을 가진 채 조정대상지역 주택을 팔면 양도세가 중과됩니다(" + (heavyHouses >= 3 ? "+30%p" : "+20%p")
+                    + ", 장기보유공제 없음). 2027~2028년 한시 완화가 예정돼 있으니 매도 시점 세율은 세무사 확인 필요");
+        } else if (!exemption) {
             warnings.add("양도세 비과세 조건을 못 채워 누진세율로 양도세를 계산했습니다. 다주택 중과 여부는 세무사 확인 필요");
         } else if (salePrice > EXEMPTION_LIMIT) {
             warnings.add("양도가가 12억을 넘어 초과분에 양도세를 계산했습니다");
