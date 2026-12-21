@@ -217,9 +217,8 @@ const sections = computed<CompareSection[]>(() => {
         },
         {
           label: '12개월 가격 변화',
-          values: ds.map((d) =>
-            (d.stat?.priceChange12m ?? null) === null ? null : d.stat!.priceChange12m! * 100,
-          ),
+          // 서버가 이미 백분율(%)로 준다. 여기서 100을 또 곱하면 -6.9%가 -697.5%로 보인다.
+          values: ds.map((d) => d.stat?.priceChange12m ?? null),
           format: (v) => (v === null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`),
           better: 'high',
         },

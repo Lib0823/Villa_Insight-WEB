@@ -136,6 +136,7 @@ export interface RegionStat {
   medianPriceRatio: number | null;
   listingCount: number | null;
   zoneCount: number | null;
+  /** 최근 12개월 ㎡당 중위가가 그 전 12개월보다 몇 % 변했는지(이미 백분율, 예: -6.9) */
   priceChange12m: number | null;
   population: number | null;
   households: number | null;
