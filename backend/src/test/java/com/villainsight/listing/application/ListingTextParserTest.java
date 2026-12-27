@@ -88,6 +88,26 @@ class ListingTextParserTest {
         assertAskingPrice("매매 2억 3천 3층", 23000L);
         assertAskingPrice("매매 9천 2층", 9000L);
         assertAskingPrice("매매 3억 5백 12세대", 30500L);
+        assertAskingPrice("매매 3억 2년 거주", 30000L);
+        assertAskingPrice("매매 2억 3천 2룸", 23000L);
+        assertAskingPrice("매매 3억 1대 주차", 30000L);
+    }
+
+    @Test
+    void ignoresNumberOnNextLineAfterEok() {
+        assertAskingPrice("매매 3억\n2019 준공", 30000L);
+        assertAskingPrice("매매 3억\n84 전용", 30000L);
+    }
+
+    @Test
+    void keepsAmountFollowedByWordStartingWithUnitLetter() {
+        assertAskingPrice("매매 3억 5000 호가 조정 가능", 35000L);
+    }
+
+    @Test
+    void readsDecimalBeforeCheon() {
+        assertAskingPrice("매매 1.5천만", 1500L);
+        assertThat(ListingTextParser.money("1.5천만")).isEqualTo(1500L);
     }
 
     @Test

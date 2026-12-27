@@ -25,18 +25,20 @@ public class ListingTextParser {
     private static final String EOK = "\\d[\\d,]*(?:\\.\\d+)?\\s*억";
     /**
      * 억 아래 금액. 천 → 백 → 숫자 순이고, 다음 줄 숫자를 붙여 읽지 않도록 단위 사이는 같은 줄 공백만 허용한다.
-     * 뒤에 층·면적·세대 같은 단위가 붙은 숫자는 금액이 아니므로 읽지 않는다.
+     * 천·백 앞은 소수를 허용한다(예: "1.5천만"). 단위 없는 숫자는 바로 뒤에 공백·만·원이나 글 끝이 올 때만 금액으로 읽고,
+     * "3층", "2년", "101동"처럼 다른 글자가 붙거나 한 칸 띄운 층·면적·세대 같은 단위가 오면 읽지 않는다.
      */
-    private static final String BELOW_EOK = "(?:\\d[\\d,]*\\h*천\\h*)?(?:\\d[\\d,]*\\h*백\\h*)?"
-            + "(?:\\d[\\d,]*+(?!\\h*(?:층|㎡|m²|m2|평|세대|동|호)))?\\h*만?";
-    private static final String MONEY = "((?:" + EOK + ")?[\\s\\h]*" + BELOW_EOK + "\\s*원?)";
+    private static final String BELOW_EOK = "(?:\\d[\\d,]*(?:\\.\\d+)?\\h*천\\h*)?(?:\\d[\\d,]*(?:\\.\\d+)?\\h*백\\h*)?"
+            + "(?:\\d[\\d,]*+(?![^\\s\\h만원])(?!\\h+(?:층|㎡|m²|m2|평|세대|가구|개월|룸|%)))?\\h*만?";
+    private static final String MONEY = "((?:" + EOK + ")?\\h*" + BELOW_EOK + "\\s*원?)";
     private static final Pattern APPRAISAL = Pattern.compile("감정\\s*(?:평가액|가격|가)\\s*[:：]?\\s*" + MONEY);
     private static final Pattern MIN_BID = Pattern.compile("최저\\s*(?:매각)?\\s*(?:가격|가)\\s*[:：]?\\s*" + MONEY);
     private static final Pattern SALE_PRICE = Pattern.compile(
             "(?:매매(?:가격|가)?|가격|매도가|호가)\\s*[:：]?\\s*" + MONEY);
-    private static final Pattern ANY_EOK = Pattern.compile("(" + EOK + "[\\s\\h]*" + BELOW_EOK + ")");
+    private static final Pattern ANY_EOK = Pattern.compile("(" + EOK + "\\h*" + BELOW_EOK + ")");
     private static final Pattern EOK_AMOUNT = Pattern.compile("(\\d+(?:\\.\\d+)?)억");
-    private static final Pattern BELOW_EOK_AMOUNT = Pattern.compile("(?:(\\d+)천)?(?:(\\d+)백)?(\\d+)?만?");
+    private static final Pattern BELOW_EOK_AMOUNT = Pattern.compile(
+            "(?:(\\d+(?:\\.\\d+)?)천)?(?:(\\d+(?:\\.\\d+)?)백)?(\\d+)?만?");
     private static final Pattern EXCLUSIVE = Pattern.compile("전용(?:면적)?\\s*[:：]?\\s*(\\d+(?:\\.\\d+)?)\\s*(㎡|m²|m2|평)");
     private static final Pattern AREA_PAIR = Pattern.compile(
             "(\\d+(?:\\.\\d+)?)\\s*(?:㎡|m²|m2)?\\s*/\\s*(\\d+(?:\\.\\d+)?)\\s*(?:㎡|m²|m2)");
@@ -122,17 +124,16 @@ public class ListingTextParser {
         long total = 0;
         Matcher eok = EOK_AMOUNT.matcher(s);
         if (eok.find()) {
-            total += new BigDecimal(eok.group(1)).multiply(BigDecimal.valueOf(10000))
-                    .setScale(0, RoundingMode.HALF_UP).longValue();
+            total += manwon(eok.group(1), 10000);
             s = s.substring(eok.end());
         }
         Matcher below = BELOW_EOK_AMOUNT.matcher(s);
         if (below.lookingAt()) {
             if (below.group(1) != null) {
-                total += Long.parseLong(below.group(1)) * 1000;
+                total += manwon(below.group(1), 1000);
             }
             if (below.group(2) != null) {
-                total += Long.parseLong(below.group(2)) * 100;
+                total += manwon(below.group(2), 100);
             }
             if (below.group(3) != null) {
                 long v = Long.parseLong(below.group(3));
@@ -142,6 +143,11 @@ public class ListingTextParser {
             }
         }
         return total > 0 ? total : null;
+    }
+
+    /** 소수일 수 있는 숫자에 단위(만원 기준 배수)를 곱해 만원으로 반올림한다. 예: ("2.5", 10000) → 25000. */
+    private static long manwon(String number, int unit) {
+        return new BigDecimal(number).multiply(BigDecimal.valueOf(unit)).setScale(0, RoundingMode.HALF_UP).longValue();
     }
 
     static BigDecimal area(String t) {
