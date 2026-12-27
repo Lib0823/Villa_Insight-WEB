@@ -23,15 +23,18 @@ public class ListingTextParser {
     private static final Pattern CASE_NO = Pattern.compile("(20\\d{2})\\s*타경\\s*(\\d{1,7})");
     /** 억 단위(소수 허용). 예: "3억", "2.5억". */
     private static final String EOK = "\\d[\\d,]*(?:\\.\\d+)?\\s*억";
-    /** 억 아래 금액. 천 → 백 → 숫자 순이고, 다음 줄 숫자를 붙여 읽지 않도록 단위 사이는 같은 줄 공백만 허용한다. */
-    private static final String BELOW_EOK =
-            "(?:\\d[\\d,]*\\h*천\\h*)?(?:\\d[\\d,]*\\h*백\\h*)?(?:\\d[\\d,]*)?\\h*만?";
-    private static final String MONEY = "((?:" + EOK + ")?\\s*" + BELOW_EOK + "\\s*원?)";
+    /**
+     * 억 아래 금액. 천 → 백 → 숫자 순이고, 다음 줄 숫자를 붙여 읽지 않도록 단위 사이는 같은 줄 공백만 허용한다.
+     * 뒤에 층·면적·세대 같은 단위가 붙은 숫자는 금액이 아니므로 읽지 않는다.
+     */
+    private static final String BELOW_EOK = "(?:\\d[\\d,]*\\h*천\\h*)?(?:\\d[\\d,]*\\h*백\\h*)?"
+            + "(?:\\d[\\d,]*+(?!\\h*(?:층|㎡|m²|m2|평|세대|동|호)))?\\h*만?";
+    private static final String MONEY = "((?:" + EOK + ")?[\\s\\h]*" + BELOW_EOK + "\\s*원?)";
     private static final Pattern APPRAISAL = Pattern.compile("감정\\s*(?:평가액|가격|가)\\s*[:：]?\\s*" + MONEY);
     private static final Pattern MIN_BID = Pattern.compile("최저\\s*(?:매각)?\\s*(?:가격|가)\\s*[:：]?\\s*" + MONEY);
     private static final Pattern SALE_PRICE = Pattern.compile(
             "(?:매매(?:가격|가)?|가격|매도가|호가)\\s*[:：]?\\s*" + MONEY);
-    private static final Pattern ANY_EOK = Pattern.compile("(" + EOK + "\\s*" + BELOW_EOK + ")");
+    private static final Pattern ANY_EOK = Pattern.compile("(" + EOK + "[\\s\\h]*" + BELOW_EOK + ")");
     private static final Pattern EOK_AMOUNT = Pattern.compile("(\\d+(?:\\.\\d+)?)억");
     private static final Pattern BELOW_EOK_AMOUNT = Pattern.compile("(?:(\\d+)천)?(?:(\\d+)백)?(\\d+)?만?");
     private static final Pattern EXCLUSIVE = Pattern.compile("전용(?:면적)?\\s*[:：]?\\s*(\\d+(?:\\.\\d+)?)\\s*(㎡|m²|m2|평)");
@@ -112,7 +115,7 @@ public class ListingTextParser {
         if (raw == null) {
             return null;
         }
-        String s = raw.replace(",", "").replace(" ", "").replace("원", "");
+        String s = raw.replaceAll("[\\s\\h,원]", "");
         if (s.isEmpty()) {
             return null;
         }

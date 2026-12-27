@@ -84,6 +84,20 @@ class ListingTextParserTest {
     }
 
     @Test
+    void ignoresNumberWithUnitAfterPrice() {
+        assertAskingPrice("매매 2억 3천 3층", 23000L);
+        assertAskingPrice("매매 9천 2층", 9000L);
+        assertAskingPrice("매매 3억 5백 12세대", 30500L);
+    }
+
+    @Test
+    void readsPriceSeparatedByTabOrWideSpace() {
+        assertAskingPrice("매매 2억\t3천만", 23000L);
+        assertAskingPrice("매매 2억\u30003천5백만", 23500L);
+        assertThat(ListingTextParser.money("3\t천만")).isEqualTo(3000L);
+    }
+
+    @Test
     void leavesPriceEmptyWhenNoAmount() {
         assertThat(parser.parse("매매 협의", null).askingPrice()).isNull();
     }
