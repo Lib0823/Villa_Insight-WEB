@@ -23,13 +23,22 @@ public class ListingTextParser {
     private static final Pattern CASE_NO = Pattern.compile("(20\\d{2})\\s*타경\\s*(\\d{1,7})");
     /** 억 단위(소수 허용). 예: "3억", "2.5억". */
     private static final String EOK = "\\d[\\d,]*(?:\\.\\d+)?\\s*억";
-    /**
-     * 억 아래 금액. 천 → 백 → 숫자 순이고, 다음 줄 숫자를 붙여 읽지 않도록 단위 사이는 같은 줄 공백만 허용한다.
-     * 천·백 앞은 소수를 허용한다(예: "1.5천만"). 단위 없는 숫자는 바로 뒤에 공백·만·원이나 글 끝이 올 때만 금액으로 읽고,
-     * "3층", "2년", "101동"처럼 다른 글자가 붙거나 한 칸 띄운 층·면적·세대 같은 단위가 오면 읽지 않는다.
-     */
-    private static final String BELOW_EOK = "(?:\\d[\\d,]*(?:\\.\\d+)?\\h*천\\h*)?(?:\\d[\\d,]*(?:\\.\\d+)?\\h*백\\h*)?"
-            + "(?:\\d[\\d,]*+(?![^\\s\\h만원])(?!\\h+(?:층|㎡|m²|m2|평|세대|가구|개월|룸|%)))?\\h*만?";
+    /** 천·백 바로 뒤가 세대·면적·호수면 금액이 아니다(예: "5천세대", "1천호"). */
+    private static final String NOT_COUNT = "(?!\\h*(?:세대(?!분리)|가구|평(?!당|균|수))|호(?!가))";
+    private static final String UNIT_NUMBER = "\\d[\\d,]*(?:\\.\\d+)?";
+    /** 숫자와 천·백을 띄어 쓰면 "2 백화점", "3 천호동" 같은 낱말의 첫 글자일 수 있어 뒤에 다른 글자가 없을 때만 단위로 읽는다. */
+    private static final String CHEON = UNIT_NUMBER + "(?:천|\\h+천(?![가-힣&&[^만원]]))" + NOT_COUNT + "\\h*";
+    private static final String BAEK = UNIT_NUMBER + "(?:백|\\h+백(?![가-힣&&[^만원]]))" + NOT_COUNT + "\\h*";
+    /** 뒤에 오면 앞의 숫자가 금액이 아닌 것: 소수·날짜, 지번, 층·면적 쌍, 층·면적·세대·기간·동·호 단위. */
+    private static final String NOT_PRICE = "(?!\\.\\d|-\\d{1,3}(?![\\d,]|\\h*억)"
+            + "|\\h*/\\h*\\d+(?:\\.\\d+)?\\h*(?:층|㎡|m²|m2|평)"
+            + "|\\h*(?:층(?!고)|㎡|m²|m2|평(?!당|균|수)|세대(?!분리)|가구|개월|%)"
+            + "|년|룸|동(?![가-힣])|호(?:선|(?![가-힣])))";
+    /** 단위 없는 숫자. 괄호·빗금·조사가 붙어도 금액으로 읽되, 한두 자리에 글자가 붙으면("1대", "3월") 금액이 아니다. */
+    private static final String PLAIN = "(?:\\d[\\d,]{2,}+"
+            + "|\\d[\\d,]?+(?![\\d,])(?![가-힣&&[^만원]])(?!\\h+(?:룸|[천백][가-힣&&[^만원]])))" + NOT_PRICE;
+    /** 억 아래 금액. 천 → 백 → 숫자 순이고, 다음 줄 숫자를 붙여 읽지 않도록 단위 사이는 같은 줄 공백만 허용한다. */
+    private static final String BELOW_EOK = "(?:" + CHEON + ")?(?:" + BAEK + ")?(?:" + PLAIN + ")?\\h*만?";
     private static final String MONEY = "((?:" + EOK + ")?\\h*" + BELOW_EOK + "\\s*원?)";
     private static final Pattern APPRAISAL = Pattern.compile("감정\\s*(?:평가액|가격|가)\\s*[:：]?\\s*" + MONEY);
     private static final Pattern MIN_BID = Pattern.compile("최저\\s*(?:매각)?\\s*(?:가격|가)\\s*[:：]?\\s*" + MONEY);

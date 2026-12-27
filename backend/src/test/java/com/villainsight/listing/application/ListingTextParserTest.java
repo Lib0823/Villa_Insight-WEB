@@ -118,6 +118,46 @@ class ListingTextParserTest {
     }
 
     @Test
+    void readsPlainAmountFollowedByPunctuationOrParticle() {
+        assertAskingPrice("매매 2억 3,500(협의)", 23500L);
+        assertAskingPrice("매매 2억 3,500/전세 2억", 23500L);
+        assertAskingPrice("매매 2억 3,500.", 23500L);
+        assertAskingPrice("매매 2억 3,500·남향", 23500L);
+        assertAskingPrice("매매 2억 3,500~2억 5,000", 23500L);
+        assertAskingPrice("매매 2억 3,500에 내놓음", 23500L);
+        assertAskingPrice("매매 9,500(협의)", 9500L);
+        assertAskingPrice("매매 235,000,000(협의)", 23500L);
+        assertAskingPrice("매매가 23,500(만원)", 23500L);
+        assertAskingPrice("매매 2억 3,500 세대분리", 23500L);
+    }
+
+    @Test
+    void ignoresFloorPairAreaAndDateAfterPrice() {
+        assertAskingPrice("매매 2억 3/5층", 20000L);
+        assertAskingPrice("매매 3억 84/59㎡", 30000L);
+        assertAskingPrice("매매 3억 2006.08.08 준공", 30000L);
+        assertAskingPrice("매매 3억 862-1 봉천동", 30000L);
+        assertAskingPrice("매매 3억 101동 202호", 30000L);
+    }
+
+    @Test
+    void ignoresWordStartingWithCheonOrBaekAfterPrice() {
+        assertAskingPrice("매매 3억 2 백화점 도보", 30000L);
+        assertAskingPrice("매매 3억 1천호", 30000L);
+        assertAskingPrice("매매 3억 5천세대", 30000L);
+        assertAskingPrice("매매 3 억 5 천", 35000L);
+    }
+
+    @Test
+    void readsAuctionPricesFollowedByRatio() {
+        var d = parser.parse("2025타경 1 감정가 320,000,000(100%) 최저가 256,000,000(80%)", null);
+
+        assertThat(d.appraisalPrice()).isEqualTo(32000L);
+        assertThat(d.minimumBidPrice()).isEqualTo(25600L);
+        assertThat(d.askingPrice()).isEqualTo(25600L);
+    }
+
+    @Test
     void leavesPriceEmptyWhenNoAmount() {
         assertThat(parser.parse("매매 협의", null).askingPrice()).isNull();
     }
