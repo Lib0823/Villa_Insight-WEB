@@ -56,4 +56,48 @@ class ListingTextParserTest {
         assertThat(ListingTextParser.area("전용 12평")).isEqualByComparingTo(new BigDecimal("39.67"));
         assertThat(ListingTextParser.floor("B1/4층")).isEqualTo(-1);
     }
+
+    @Test
+    void readsDecimalEokAndCheonBaekPrices() {
+        assertAskingPrice("매매 2.5억", 25000L);
+        assertAskingPrice("매매 2.35억", 23500L);
+        assertAskingPrice("매매 1억 2천", 12000L);
+        assertAskingPrice("매매 1억2천", 12000L);
+        assertAskingPrice("매매 2억 3천 500만", 23500L);
+        assertAskingPrice("매매 2억 3천5백만원", 23500L);
+        assertAskingPrice("매매 3억 5백", 30500L);
+        assertAskingPrice("매매 9천", 9000L);
+        assertAskingPrice("매매가격 9,500만원", 9500L);
+        assertAskingPrice("2.5억 급매", 25000L);
+    }
+
+    @Test
+    void keepsPricesThatWereAlreadyReadCorrectly() {
+        assertAskingPrice("매매 2억 3,500", 23500L);
+        assertAskingPrice("매매 3억", 30000L);
+        assertAskingPrice("매매 3억 500", 30500L);
+        assertAskingPrice("매매가 3억 2,000만", 32000L);
+        assertAskingPrice("매매 1억 2천만", 12000L);
+        assertAskingPrice("매매 32,000만원", 32000L);
+        assertAskingPrice("호가 4천만", 4000L);
+        assertAskingPrice("매매가 235,000,000원", 23500L);
+    }
+
+    @Test
+    void leavesPriceEmptyWhenNoAmount() {
+        assertThat(parser.parse("매매 협의", null).askingPrice()).isNull();
+    }
+
+    @Test
+    void readsAppraisalAndMinimumBidInSameNotation() {
+        var d = parser.parse("2025타경 1 감정가격 2.5억 최저가 1억 2천", null);
+
+        assertThat(d.appraisalPrice()).isEqualTo(25000L);
+        assertThat(d.minimumBidPrice()).isEqualTo(12000L);
+        assertThat(d.askingPrice()).isEqualTo(12000L);
+    }
+
+    private void assertAskingPrice(String text, Long expected) {
+        assertThat(parser.parse(text, null).askingPrice()).as(text).isEqualTo(expected);
+    }
 }
