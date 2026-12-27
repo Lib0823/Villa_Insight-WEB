@@ -3,11 +3,16 @@ package com.villainsight.listing.source;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.villainsight.listing.analysis.AnalysisInputs;
+import com.villainsight.listing.analysis.LiquidityScore;
+import com.villainsight.listing.analysis.RiskCheck.Status;
+import com.villainsight.listing.analysis.RiskChecker;
 import com.villainsight.trade.infra.PublicDataApiException;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -111,10 +116,32 @@ class OnbidListingAdapterTest {
     void 물건명에서_층을_읽는다() {
         assertThat(OnbidListingAdapter.floorOf("서울 강북구 번동 123 하늘빌라 302호")).isEqualTo(3);
         assertThat(OnbidListingAdapter.floorOf("호안빌 1201호 다세대주택")).isEqualTo(12);
-        assertThat(OnbidListingAdapter.floorOf("가나빌라 B01호")).isEqualTo(0);
-        assertThat(OnbidListingAdapter.floorOf("가나빌라 지하층 1호")).isEqualTo(0);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 B01호")).isEqualTo(-1);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 지하층 1호")).isEqualTo(-1);
         assertThat(OnbidListingAdapter.floorOf("봉천동 1689-8 외 1필지 제2층 제301호")).isEqualTo(2);
         assertThat(OnbidListingAdapter.floorOf("가나빌라")).isNull();
+    }
+
+    @Test
+    void 물건명의_지하_표기는_음수_층으로_읽는다() {
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 지하1층 102호")).isEqualTo(-1);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 지하 제102호")).isEqualTo(-1);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 B001호")).isEqualTo(-1);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 B201호")).isEqualTo(-2);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 지하2층 201호")).isEqualTo(-2);
+        assertThat(OnbidListingAdapter.floorOf("가나빌라 지하")).isEqualTo(-1);
+    }
+
+    @Test
+    void 온비드_지하층_매물은_반지하_침수_점검에서_주의다() {
+        for (String name : List.of("가나빌라 B01호", "가나빌라 지하층 1호")) {
+            var in = AnalysisInputs.builder().askingPrice(10_000).area(40)
+                    .floor(OnbidListingAdapter.floorOf(name)).manualChecks(Map.of()).build();
+            var check = new RiskChecker().check(in, new LiquidityScore(10, List.of())).stream()
+                    .filter(c -> c.code().equals("BASEMENT_FLOOD")).findFirst().orElseThrow();
+            assertThat(check.status()).as(name).isEqualTo(Status.CAUTION);
+            assertThat(check.detail()).as(name).isEqualTo("반지하(지하층) 세대");
+        }
     }
 
     @Test

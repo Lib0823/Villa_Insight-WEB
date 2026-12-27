@@ -45,6 +45,7 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
     private static final Set<String> VILLA_CATEGORIES = Set.of("다세대주택", "연립주택", "빌라", "도시형생활주택");
     private static final Pattern UNIT = Pattern.compile("(?<![0-9A-Za-z])(B|지하\\s?)?([0-9]{1,4})호");
     private static final Pattern FLOOR = Pattern.compile("(?<![0-9])제?([0-9]{1,2})층");
+    private static final Pattern BASEMENT_FLOOR = Pattern.compile("지하\\s?([0-9]{1,2})?\\s?층");
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int PAGE_SIZE = 100;
     /** 서울만 해도 일반 입찰 2,600건 남짓(26쪽). 넉넉히 두되 끝없이 돌지는 않게. */
@@ -196,13 +197,17 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
         return usage.contains("다세대") || usage.contains("연립") || usage.contains("빌라");
     }
 
-    /** 물건명의 "제2층"이나 "302호"에서 층. 지하(B01호, 지하)는 0층으로 본다. 못 읽으면 null. */
+    /**
+     * 물건명의 "제2층"이나 "302호"에서 층. 지하는 음수(B01호·B001호·지하층 1호·지하1층 102호 → -1,
+     * 지하2층·B201호 → -2)로, "지하"가 있거나 호수가 B로 시작하면 항상 음수다. 못 읽으면 null.
+     */
     static Integer floorOf(String name) {
         if (name == null) {
             return null;
         }
-        if (name.contains("지하")) {
-            return 0;
+        Integer basement = basementFloorOf(name);
+        if (basement != null) {
+            return basement;
         }
         Matcher stated = FLOOR.matcher(name);
         if (stated.find()) {
@@ -212,13 +217,36 @@ public class OnbidListingAdapter implements ListingSourceAdapter {
         Integer floor = null;
         while (m.find()) {
             String unit = m.group(2);
-            if (m.group(1) != null) {
-                floor = 0;
-            } else if (unit.length() >= 3) {
+            if (unit.length() >= 3) {
                 floor = Integer.parseInt(unit.substring(0, unit.length() - 2));
             }
         }
         return floor;
+    }
+
+    /**
+     * 지하 표기가 있으면 음수 층, 없으면 null. "지하N층"을 먼저 보고, 없으면 B·지하가 붙은 호수,
+     * 그것도 없으면 마지막 호수의 앞자리(0이거나 두 자리 호수면 지하 1층)로 읽는다.
+     */
+    private static Integer basementFloorOf(String name) {
+        Matcher stated = BASEMENT_FLOOR.matcher(name);
+        if (stated.find()) {
+            return stated.group(1) == null ? -1 : -Math.max(1, Integer.parseInt(stated.group(1)));
+        }
+        Matcher m = UNIT.matcher(name);
+        String unit = null;
+        boolean prefixed = false;
+        while (m.find()) {
+            if (m.group(1) != null || !prefixed) {
+                unit = m.group(2);
+                prefixed |= m.group(1) != null;
+            }
+        }
+        if (!prefixed && !name.contains("지하")) {
+            return null;
+        }
+        int level = unit != null && unit.length() >= 3 ? Integer.parseInt(unit.substring(0, unit.length() - 2)) : 1;
+        return -Math.max(1, level);
     }
 
     /** 최저입찰가(원, "비공개"일 수 있음)를 만원으로. 없으면 감정평가금액. */
